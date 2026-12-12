@@ -550,6 +550,8 @@ Drop `<name>.wav` + `<name>.txt` pairs into `bench/corpus/` for accuracy numbers
 without a corpus it measures latency and says WER was not measured rather than
 printing a flattering zero.
 
+[Compare the two speech engines tested on the same machine for the Linux preview](https://www.siddhvasudev.com/projects/svara).
+
 ## Building a shippable app
 
 ```bat
