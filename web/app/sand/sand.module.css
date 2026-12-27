@@ -1,0 +1,76 @@
+.cover {
+  --plate: #1a29fa;
+  --ink: #fffdf8;
+  position: relative;
+  left: 50%;
+  margin-left: -50vw;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 300px;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--plate);
+  color: var(--ink);
+  user-select: none;
+  container-type: size;
+}
+.cover canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.cover canvas:active { cursor: grabbing; }
+.cover nav, .controls {
+  position: absolute;
+  inset: clamp(8px, 1.65cqh, 28px) clamp(18px, 3cqw, 56px) auto;
+  padding: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 500 clamp(15px, 1.24cqw, 19px)/1.25 var(--font-sans), sans-serif;
+  letter-spacing: -.025em;
+  pointer-events: none;
+}
+.cover nav a, .controls button {
+  padding: 13px 0;
+  min-height: 44px;
+  pointer-events: auto;
+  color: inherit;
+  letter-spacing: inherit;
+  font-weight: inherit;
+}
+.cover a:hover, .controls button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.title { pointer-events: none; text-align: center; position: relative; }
+.title h1 {
+  margin: 0;
+  padding-right: .065em;
+  font: 500 min(13cqw, 19cqh, 232px)/.96 var(--font-sans), sans-serif;
+  letter-spacing: -.062em;
+}
+.title p {
+  margin-top: .88em;
+  font-size: clamp(15px, min(1.84cqw, 3.5cqh), 30px);
+  line-height: 1.24;
+  letter-spacing: -.024em;
+}
+.controls { top: auto; bottom: clamp(8px, 1.65cqh, 28px); font-size: clamp(13px, 1.07cqw, 16px); }
+.controls small { margin-left: .7em; font: 400 .85em/1 var(--font-mono), monospace; }
+@container (aspect-ratio < 1.15) {
+  .title h1 { font-size: 21cqw; }
+  .title p { font-size: clamp(14px, 4.4cqw, 24px); }
+}
+@container (width < 345px) {
+  .controls span { visibility: hidden; }
+}
+
+.cover canvas[data-motion="static"] { cursor: pointer; }
+.cover canvas[data-motion="static"] ~ .controls span { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .cover canvas { cursor: pointer; }
+  .controls span { visibility: hidden; }
+}
