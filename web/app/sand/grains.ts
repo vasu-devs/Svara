@@ -24,7 +24,9 @@ function pixel(rgb: number) {
   return new Uint32Array(new Uint8Array([rgb >>> 16, rgb >>> 8, rgb, 255]).buffer)[0];
 }
 const blue = 0x172cc0;
-const pigment = [0xff9950, 0xffb85e, 0xffce75, 0xffe5a4, 0xfff4d5].map(pixel);
+// One ordered screen for both drawing paths, anchored in device pixels.
+const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const pigment = [0xffa645, 0xffcf71, 0xffefd1].map(pixel);
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 function pattern(w: number, h: number, n: number, mode: number) {
@@ -73,8 +75,8 @@ function pattern(w: number, h: number, n: number, mode: number) {
       const center = top || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110);
       const clear = Math.min(corner(px, left), corner(w - px, right), center);
       // A fine ridge at each node, a softer shoulder, and a few loose grains.
-      const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.11 / (1 + 24 * amplitude * amplitude);
-      sum += (0.0075 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2)) * title * title * clear;
+      const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.085 / (1 + 25 * amplitude * amplitude);
+      sum += (0.0038 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2)) * title * title * clear;
       cdf[j * nx + i] = sum;
     }
   }
@@ -123,7 +125,7 @@ uniform vec2 extent;
 uniform float phase, diameter, spread, gutter, travel, beat;
 uniform vec3 trail[8], strokes[8];
 uniform vec3 ripple;
-varying vec3 dye;
+varying float tone;
 varying float opacity;
 void main() {
   float r = position.z;
@@ -192,23 +194,29 @@ void main() {
   float allowed = min(extent.x, gutter*(.87+bend*.34) + .009);
   float reveal = smoothstep(0., min(.235,allowed*.55), abs(p.x)-extent.x+allowed);
   gl_Position=vec4(p/extent,0.,1.);
-  gl_PointSize=max(1., (.52 + 1.58*s*fract(91.*r))*diameter*(1.-.15*spread));
-  float tone = .48 + .21*sin(p.x*2.+1.)+.21*cos(p.y*2.4-p.x)+(r-.5)*.63;
-  dye = mix(vec3(1.,.59,.27), vec3(1.,.80,.43), smoothstep(.0,.57,tone));
-  dye = mix(dye,vec3(1.,.975,.84), smoothstep(.47,1.,tone));
-  if(s<.075) dye=vec3(1.,.97,.85);
-  dye *= .80 + .27*fract(r*37.);
-  opacity=mix(1.,.88*reveal,smoothstep(.7,1.,spread));
+  gl_PointSize=max(1., (.86 + 2.22*s*fract(91.*r))*diameter*(1.-.14*spread));
+  tone = clamp(.48 + .23*sin(p.x*2.+1.) + .20*cos(p.y*2.4-p.x) + (r-.5)*.44,0.,1.);
+  opacity=mix(1.,reveal,smoothstep(.7,1.,spread));
 }`;
 
+// Quantize ink coverage and colour against the same 4×4 Bayer threshold.
+// Empty space, text and controls never pass through the particle shader.
 const fragmentShader = `
-varying vec3 dye;
+uniform float cell;
+varying float tone;
 varying float opacity;
+const mat4 screen4 = mat4(${bayer.map((v) => v + ".").join(",")});
 void main() {
-  vec2 d=gl_PointCoord-.5;
-  float r=dot(d,d);
-  if(r>.25) discard;
-  gl_FragColor=vec4(dye*(1.09-.68*d.y-.32*d.x), opacity*(1.-smoothstep(.14,.25,r)));
+  vec2 d = gl_PointCoord - .5;
+  float r = dot(d,d);
+  if (r > .25) discard;
+  ivec2 at = ivec2(gl_FragCoord.xy / cell) & ivec2(3);
+  float rank = (screen4[at.y][at.x]+.5)/16.;
+  float coverage = opacity * (.63+.24*tone) * (1.-smoothstep(.02,.25,r));
+  if (coverage < rank) discard;
+  float level = floor(2.*tone + rank);
+  vec3 ink = level < 1. ? vec3(1.,.65,.27) : level < 2. ? vec3(1.,.81,.44) : vec3(1.,.94,.82);
+  gl_FragColor = vec4(ink,1.);
 }`;
 
 export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void) {
@@ -230,6 +238,7 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     ripple: { value: new Vector3(0, 0, 1) },
     phase: { value: 1 },
     diameter: { value: 1 },
+    cell: { value: 1 },
     travel: { value: 0 },
     spread: { value: 0 },
     gutter: { value: 0 },
@@ -279,6 +288,7 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     const width = image.width,
       height = image.height;
     const d = width / w;
+    const cell = uniforms.cell.value;
     const border = uniforms.gutter.value * half;
     const finger = trail[tail];
     const sx = strokes[tail].x * strokes[tail].z,
@@ -306,10 +316,14 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
       const px = Math.floor((w / 2 + x * half) * d);
       const py = Math.floor((h / 2 - y * half) * d);
       if (px < 0 || py < 0 || px >= width || py >= height) continue;
-      const color = pigment[Math.min(pigment.length - 1, Math.floor(r * pigment.length))];
-      const size = Math.max(1, Math.round(d * (0.65 + 1.9 * r)));
+      const intensity = clamp(0.48 + 0.23 * Math.sin(x * 2 + 1) + 0.2 * Math.cos(y * 2.4 - x) + (r - 0.5) * 0.44);
+      const size = Math.max(1, Math.round(d * (1.1 + 2.35 * r)));
       for (let row = py; row < Math.min(height, py + size); row++) {
-        for (let col = px; col < Math.min(width, px + size); col++) pixels[row * width + col] = color;
+        const band = (Math.floor((height - 1 - row) / cell) & 3) * 4;
+        for (let col = px; col < Math.min(width, px + size); col++) {
+          const rank = (bayer[band + (Math.floor(col / cell) & 3)] + 0.5) / 16;
+          if (rank < 0.49 + r * 0.35) pixels[row * width + col] = pigment[Math.floor(2 * intensity + rank)];
+        }
       }
     }
     fallback.putImageData(image, 0, 0);
@@ -395,6 +409,7 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
       pixels = new Uint32Array(image.data.buffer);
     }
     n = Math.min(renderer ? 202000 : 32000, Math.max(26000, Math.round(w * h * (w > h ? 0.153 : 0.26))));
+    uniforms.cell.value = Math.max(1, Math.round(ratio * (w < 600 ? 1.35 : 1.85)));
     uniforms.extent.value.set(w / (2 * half), h / (2 * half));
     uniforms.diameter.value = ratio * Math.sqrt((w * h) / n) * 0.84;
     cache.clear();
