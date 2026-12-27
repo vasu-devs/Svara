@@ -1,8 +1,8 @@
 :root {
-  --ground: #151515;
+  --ground: #101010;
   --ink: #f8f8f8;
   --accent: #c4c4c4;
-  --grain-low: #858585;
+  --grain-low: #383838;
   --grain-high: #ffffff;
   --muted: color-mix(in srgb, var(--ink) 83%, var(--ground));
   --line: color-mix(in srgb, var(--ink) 32%, transparent);
@@ -43,7 +43,8 @@
   --grain-high: #f4ff86;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-main { isolation: isolate; }
+/* Starting a stroke in the sand must not select a nearby line of text. */
+main { isolation: isolate; user-select: none; }
 button {
   font: inherit;
   text-align: inherit;
@@ -58,6 +59,7 @@ a:hover, .copy:hover { color: var(--accent); }
 ::selection { color: var(--ground); background: var(--accent); }
 
 .story {
+  user-select: text;
   position: relative;
   isolation: isolate;
   width: min(740px, 75%);
