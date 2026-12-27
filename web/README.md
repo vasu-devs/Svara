@@ -1,11 +1,9 @@
 # Svara web (Next.js)
 
-One plain page: what Svara does, one sentence being corrected, how to install
-it. Next.js 16 (App Router) + React 19. Requires Node.js 20.9+.
+The download page shows one spoken correction and how to install Svara. The separate [sand experiment](https://svara.siddhvasudev.com/sand) renders on demand. Next.js 16 (App Router) + React 19. Requires Node.js 20.9+.
 
-- `app/page.tsx` holds all the copy, the install commands and the two release
-  versions. **Change `LINUX` or `WINDOWS` there when a new build is out**, and
-  only after its file is on the GitHub release the link names.
+- `app/page.tsx` links to the pinned desktop preview. Change the download and guide URLs together after verifying the public assets.
+- `app/sand/` loads Three.js only on the artwork route. Drag to displace grains. Tap, click, or focus **Change pattern** and use the arrow keys to change modes. The renderer sleeps at rest, honors reduced motion and uses static Canvas 2D arrangements when WebGL 2 is unavailable.
 - `components/Demo.tsx` replays what the Linux engine really wrote for one
   recorded sentence, with its real timings. Re-record it if the engine changes;
   don't invent the steps.

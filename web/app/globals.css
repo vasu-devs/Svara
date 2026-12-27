@@ -17,7 +17,7 @@ nav a:hover, section a:hover, footer a:hover { color: var(--ink); }
 
 h1 { margin-top: clamp(64px, 13svh, 148px); font-size: clamp(40px, 7.4vw, 64px); line-height: 1.04; letter-spacing: -.045em; font-weight: 600; text-wrap: balance; }
 .lede { max-width: 31em; margin-top: 22px; font-size: clamp(18px, 2.4vw, 20px); line-height: 1.5; color: var(--soft); text-wrap: pretty; }
-.get { display: flex; gap: 10px; margin-top: 32px; }
+.get { display: flex; flex-wrap: wrap; scroll-margin-top: 48px; gap: 10px; margin-top: 32px; }
 .get a { display: flex; align-items: center; height: 46px; padding: 0 20px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; font-weight: 500; }
 .get a:first-child { color: var(--bg); background: var(--ink); border-color: var(--ink); }
 .get a:active, .copy:active { transform: scale(.98); }
@@ -43,7 +43,7 @@ dd { color: var(--soft); text-wrap: pretty; }
 section { padding: 56px 0 72px; border-top: 1px solid var(--line); }
 h2 { font-size: 24px; line-height: 1.25; letter-spacing: -.025em; font-weight: 600; }
 section p { max-width: 38em; margin-top: 12px; color: var(--soft); text-wrap: pretty; }
-section a, footer a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
+.note a, section a, footer a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
 .code { position: relative; margin: 24px 0; padding: 18px 92px 18px 20px; border-radius: 10px; background: var(--code); }
 .code code { font: 400 14px/1.6 var(--font-mono), monospace; }
 .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -55,7 +55,9 @@ footer { padding: 28px 0 56px; border-top: 1px solid var(--line); font-size: 14p
 
 @media (max-width: 600px) {
   nav { padding: 24px 0; }
-  .get a { padding: 0 17px; }
+  .get { gap: 7px; }
+  .get a { padding: 0 clamp(9px, 3vw, 17px); font-size: 15px; }
+  @media (max-width: 365px) { .get a { flex: 1; justify-content: center; } .get a:first-child { flex-basis: 100%; } }
   .typed { min-height: 2.6em; }
   dl div { grid-template-columns: 1fr; gap: 4px; padding: 14px 0; }
   .code { padding: 18px 18px 62px; }

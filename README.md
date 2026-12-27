@@ -4,19 +4,28 @@
 
 **Private voice dictation that runs on your own machine.**
 
-Speak in any app. Text appears at your cursor. Nothing leaves your GPU.
-A free, local, open-source alternative to cloud dictation tools like Wispr Flow.
+Talk, change your mind mid-sentence and watch the words change at your cursor.
+The live preview runs locally on Windows, macOS and Linux.
 
-[Website](https://vasu-devs.github.io/Svara/) · [Download](https://github.com/vasu-devs/Svara/releases) · [Report an issue](https://github.com/vasu-devs/Svara/issues)
-
-![platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0a0a0d)
-![python](https://img.shields.io/badge/python-3.11-0a0a0d)
-![engine](https://img.shields.io/badge/engine-faster--whisper-22d3ee)
-![license](https://img.shields.io/badge/license-AGPL--3.0-38ff88)
+[Website](https://svara.siddhvasudev.com/) · [Download the desktop preview](https://github.com/vasu-devs/Svara/releases/tag/v0.9.0-desktop) · [Report an issue](https://github.com/vasu-devs/Svara/issues)
 
 </div>
 
----
+## Live dictation
+
+| Platform | Download | Shortcut |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Windows-x64.zip) | Right Alt |
+| macOS on Apple silicon | [ZIP](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-macOS-arm64.zip) | Right Option |
+| Linux x64 with Hyprland | [Source and launcher](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.tar.gz) | Copilot or a key you configure |
+
+Hold the key to dictate and release to insert the sentence. Double-tap for hands-free live typing and tap once to finish. The first launch downloads the local English speech model. Windows and macOS include Python and Node.js. See the [desktop guide](desktop/README.md) for permissions, local storage and verification, or the [Linux guide](LINUX.md) for dependencies and key bindings.
+
+The Windows preview is unsigned. The Mac preview uses an ad-hoc signature and has not been notarized by Apple. Either system may block first launch.
+
+## Stable Windows edition
+
+The rest of this guide describes the older Windows edition with faster-whisper, its installer, settings and optional integrations. The live preview has its own release and leaves the stable updater unchanged.
 
 ## Contents
 

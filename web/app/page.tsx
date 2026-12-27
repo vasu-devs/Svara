@@ -2,13 +2,9 @@ import { CopyButton } from "@/components/CopyButton";
 import { Demo } from "@/components/Demo";
 
 const GITHUB = "https://github.com/vasu-devs/Svara";
-const RELEASES = `${GITHUB}/releases/download`;
-// Pinned on purpose: the Linux and Windows builds are released separately, so
-// GitHub's "latest" cannot serve both buttons.
-const LINUX = "0.9.0";
-const WINDOWS = "0.7.0";
-
-const ARCHIVE = `${RELEASES}/v${LINUX}-linux/Svara-${LINUX}-linux.tar.gz`;
+// Pinned preview. The stable release still serves the legacy Windows updater.
+const DOWNLOAD = `${GITHUB}/releases/download/v0.9.0-desktop/Svara-`;
+const GUIDE = `${GITHUB}/releases/tag/v0.9.0-desktop`;
 
 const FACTS = [
   ["Cleans up as you go", "Svara can drop filler words, correct false starts and add punctuation."],
@@ -30,11 +26,14 @@ export default function Page() {
           Talk, and the words appear where your cursor is. Change your mind halfway through and the sentence changes
           with you.
         </p>
-        <div className="get">
+        <div className="get" id="download">
           <a href="#linux">Get it for Linux</a>
-          <a href={`${RELEASES}/v${WINDOWS}/Svara-${WINDOWS}.exe`}>Windows</a>
+          <a href={`${DOWNLOAD}Windows-x64.zip`}>Windows</a>
+          <a href={`${DOWNLOAD}macOS-arm64.zip`}>macOS</a>
         </div>
-        <p className="note">The Linux preview needs Hyprland. Windows uses the older engine, without live corrections.</p>
+        <p className="note">
+          Preview for Hyprland, Windows x64 and Apple silicon. <a href={GUIDE}>Setup and permissions</a>
+        </p>
 
         <Demo />
 
@@ -47,14 +46,26 @@ export default function Page() {
           ))}
         </dl>
 
+        <section id="desktop">
+          <h2>Start on Windows or Mac</h2>
+          <p>
+            Extract the whole ZIP. On Windows, open Svara.exe. On Mac, move Svara to Applications and allow
+            Microphone, Accessibility and Input Monitoring. Windows may warn you about the unsigned app. The Mac
+            build hasn’t been notarized by Apple.
+          </p>
+          <p>
+            The first launch downloads the speech model, about 730&nbsp;MB. Once it’s loaded, hold Right Alt on
+            Windows or Right Option on Mac. Double-tap to dictate hands-free and tap again to finish.
+          </p>
+        </section>
         <section id="linux">
           <h2>Install on Linux</h2>
           <p>
-            You need Hyprland, wl-clipboard, PortAudio, uv, Python 3.13 and Node.js 22.15 or newer. The first run
+            You need Hyprland, wl-clipboard, PortAudio, write access to <code>/dev/uinput</code>, uv, Python 3.13, npm and Node.js 22.15 or newer. The first run
             downloads the speech model. It all takes about 1.5&nbsp;GB.
           </p>
           <p>
-            <a href={ARCHIVE}>Download Svara for Linux</a>, extract the archive and open a terminal in the extracted
+            <a href={`${DOWNLOAD}Linux-x64.tar.gz`}>Download Svara for Linux</a>, extract the archive and open a terminal in the extracted
             folder. Then run
           </p>
           <div className="code">
@@ -70,7 +81,7 @@ export default function Page() {
       </main>
 
       <footer>
-        The Linux engine builds on the open-source speech code of{" "}
+        The speech engine builds on the open-source speech code of{" "}
         <a href="https://github.com/pingdotgg/t3code">T3 Code</a> and{" "}
         <a href="https://github.com/anomalyco/hex">Hex</a>. Svara isn’t affiliated with either.
       </footer>
