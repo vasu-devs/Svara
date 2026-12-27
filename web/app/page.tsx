@@ -34,27 +34,11 @@ export default function Page() {
       <div className="story">
         <section id="example" aria-label="Example dictation">
           <Demo />
-          <dl>
-            <div>
-              <dt>Live corrections</dt>
-              <dd>Speak naturally. Svara revises the words at your cursor as you change your mind.</dd>
-            </div>
-            <div>
-              <dt>On your device</dt>
-              <dd>Your voice stays on your computer. After the first download, you can dictate offline.</dd>
-            </div>
-            <div>
-              <dt>Free and open source</dt>
-              <dd>
-                No account or subscription. <a href={GITHUB}>Read the code ↗</a>
-              </dd>
-            </div>
-          </dl>
         </section>
 
         <section id="download">
           <h2>Get Svara</h2>
-          <p>Choose your installer. The first launch downloads the English speech model, about 730&nbsp;MB.</p>
+          <p>Free. Works offline after a 730&nbsp;MB English model download.</p>
           <div className="downloads">
             {PLATFORMS.map(([os, arch, file, format]) => (
               <a key={os} href={DOWNLOAD + file} aria-label={`Download Svara for ${os}, ${arch} (${format})`}>
@@ -84,37 +68,25 @@ export default function Page() {
             <a href={`${DOWNLOAD}Linux-x64.pkg.tar.zst`}>Arch / CachyOS</a>
           </div>
           <p className="note">
-            Windows and Mac installers are unsigned. The Mac app isn’t notarized.{" "}
-            <a href={`${GITHUB}/releases/tag/${RELEASE}`}>Preview notes and checksums</a>
+            Windows and Mac installers are unsigned.{" "}
+            <a href={`${GITHUB}/releases/tag/${RELEASE}`}>Notes &amp; checksums ↗</a>
           </p>
-        </section>
-
-        <section id="desktop" className="guide">
-          <h2>Windows and Mac</h2>
-          <p>
-            On Windows, open the EXE and choose <strong>Install</strong>. Svara starts automatically.
-            You can open it again from the Start menu.
-          </p>
-          <p>
-            On an Apple silicon Mac, open the PKG, follow the installer and open Svara from Applications.
-            Allow Microphone, Accessibility and Input Monitoring when prompted, then reopen Svara.
-          </p>
-          <p>
-            Hold <strong>Right Alt</strong> on Windows or <strong>Right Option</strong> on Mac and speak. Release
-            to insert the sentence. Double-tap for hands-free typing and tap again to finish.
-          </p>
-        </section>
-
-        <section id="linux" className="guide">
-          <h2>Linux</h2>
-          <p>
-            Open the package for your distribution, choose <strong>Install</strong> and launch Svara from
-            your applications menu. The x64 builds need glibc 2.34 or newer and ALSA.
-          </p>
-          <details>
-            <summary>Using the portable AppImage</summary>
-            <p>Open it with your AppImage manager, or allow it to run as a program in file properties.
-              You can also run these commands in your download folder.</p>
+          <details id="desktop" className="guide">
+            <summary>Setup &amp; shortcuts</summary>
+            <p>
+              Hold <strong>Right Alt</strong> on Windows or <strong>Right Option</strong> on Mac to speak.
+              Release to type. Double-tap for hands-free dictation.
+            </p>
+            <p>
+              On Mac, allow Microphone, Accessibility and Input Monitoring, then reopen Svara.{" "}
+              <a href={`${GITHUB}/blob/main/desktop/README.md`}>Desktop guide ↗</a>
+            </p>
+            <p id="linux">
+              <strong>Linux</strong> needs glibc 2.34+ and ALSA. Use <strong>Record</strong>, <strong>Stop</strong> and{" "}
+              <strong>Copy text</strong> on X11 or XWayland. On Hyprland with access to <code>/dev/uinput</code>,
+              hold <strong>Copilot</strong>. <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide ↗</a>
+            </p>
+            <p>Run the AppImage from your download folder.</p>
             <div className="code">
               <pre>
                 <code>{linuxCommand}</code>
@@ -122,22 +94,12 @@ export default function Page() {
               <CopyButton text={linuxCommand} />
             </div>
           </details>
-          <p>
-            On Hyprland with access to <code>/dev/uinput</code>, hold the <strong>Copilot</strong> key or
-            double-tap for hands-free typing. On other desktops with X11 or XWayland, press
-            <strong> Record</strong>, then <strong>Stop</strong> and <strong>Copy text</strong>.
-          </p>
-          <p className="note">
-            For systems without FUSE or keyboards without a Copilot key, see the{" "}
-            <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a>.
-          </p>
         </section>
 
         <footer>
           <p>
-            Svara builds on the open-source speech code of{" "}
-            <a href="https://github.com/pingdotgg/t3code">T3 Code</a> and{" "}
-            <a href="https://github.com/anomalyco/hex">Hex</a>. Svara isn’t affiliated with either.
+            Built on <a href="https://github.com/pingdotgg/t3code">T3 Code</a> and{" "}
+            <a href="https://github.com/anomalyco/hex">Hex</a>
           </p>
           <a href="#top">Back to top ↑</a>
         </footer>
