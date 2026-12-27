@@ -80,13 +80,16 @@ async def check(trial, client, url, path):
 
 async def main(paths):
     app = web.Application()
-    trial = Trial("")
+    trial = Trial("https://svara.siddhvasudev.com", hosted=True)
     url = "/dictate/" + RELEASE["tag"]
     app.router.add_get(url, trial.handle)
     try:
         async with TestClient(TestServer(app)) as client:
-            trial.origin = str(client.make_url("/").origin())
-            assert (await client.get(url, headers={"Origin": "https://unrelated.invalid"})).status == 403
+            assert trial.seconds == RELEASE["trialSeconds"]
+            for origin in (None, "https://unrelated.invalid", "https://svara.vasudev.live"):
+                headers = {"Origin": origin} if origin else {}
+                assert (await client.get(url, headers=headers)).status == 403
+            print("Hosted trial rejects missing and untrusted origins", flush=True)
             for path in paths:
                 await check(trial, client, url, path)
     finally:

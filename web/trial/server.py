@@ -43,11 +43,11 @@ class Trial:
         self.origin = origin
         self.hosted_origins = set()
         if hosted:
+            # Only known frontend hosts and this build, never all project aliases.
             self.hosted_origins = {
-                "https://svara.siddhvasudev.com", "https://svara.vasudev.live",
                 "https://svara-chi.vercel.app", "https://vasu-devs.github.io",
             }
-            for key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+            for key in ("VERCEL_URL", "VERCEL_BRANCH_URL"):
                 if os.environ.get(key):
                     self.hosted_origins.add("https://" + os.environ[key])
         self.cfg = config.load(PACKAGE / "config-linux.yaml")
