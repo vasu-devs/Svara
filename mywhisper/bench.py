@@ -403,7 +403,10 @@ def run_bench(cfg: dict, repeats: int = 3, save: bool = True) -> Result:
     from .transcriber import Transcriber
 
     mcfg = dict(cfg["model"])
-    result = Result(model=str(mcfg.get("name")), machine=_machine_info())
+    name = str(mcfg.get("name"))
+    if mcfg.get("backend") == "live":
+        name = f"live-{(mcfg.get('live') or {}).get('model', 'parakeet')}"
+    result = Result(model=name, machine=_machine_info())
 
     print(f"\nSvara benchmark — {result.model}")
     print(f"  {result.machine['os']} · {result.machine.get('cpu')} · "
@@ -443,6 +446,13 @@ def run_bench(cfg: dict, repeats: int = 3, save: bool = True) -> Result:
     cer_scores: list[float] = []
     term_hits = term_total = 0
 
+    # The live engine keeps one session open and paces itself on the speaker, so
+    # re-decoding windows at full speed would time something it never does.
+    live = mcfg.get("backend") == "live"
+    if live:
+        result.notes.append("Live latency is not measured here: it only means something "
+                            "at speaking pace. LINUX.md has the numbers.")
+
     for name, audio, reference in clips:
         duration = len(audio) / 16000
         for run in range(repeats):
@@ -450,7 +460,7 @@ def run_bench(cfg: dict, repeats: int = 3, save: bool = True) -> Result:
             # (streaming.min_audio_s of audio), decoded exactly as the streamer
             # decodes it. This is the number the user feels.
             first_window = audio[:int(float(scfg.get("min_audio_s", 0.35)) * 16000)]
-            if len(first_window) > 1600:
+            if len(first_window) > 1600 and not live:
                 t0 = time.perf_counter()
                 out = transcriber.transcribe_partial(first_window)
                 ttfw_samples.append((time.perf_counter() - t0) * 1000)
@@ -472,7 +482,7 @@ def run_bench(cfg: dict, repeats: int = 3, save: bool = True) -> Result:
             advance = max(int(16000 * float(scfg.get("interval_ms", 180)) / 1000),
                           1600)
             pos = int(float(scfg.get("min_audio_s", 0.35)) * 16000)
-            while pos < len(audio):
+            while pos < len(audio) and not live:
                 window = audio[state.t0:pos]
                 if len(window) < 1600:
                     pos += advance

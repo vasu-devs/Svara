@@ -163,7 +163,8 @@ subscription, no telemetry, and it works offline.
 ## Requirements
 
 - **Windows 10 or 11** — or Linux with Hyprland: see [`LINUX.md`](LINUX.md)
-  (CPU-only source build, `./run.sh`).
+  (`./run.sh`; a newer engine that corrects itself while you speak, not on
+  Windows yet).
 - **An NVIDIA GPU** for the fast path (a CPU fallback works automatically, just
   slower). ~2 GB of free VRAM for `large-v3-turbo`; less for smaller models.
 - **Python 3.11** if running from source. Not needed for the packaged release.
@@ -654,4 +655,9 @@ requires you to offer that modified source to its users.
 
 Built on [faster-whisper](https://github.com/SYSTRAN/faster-whisper),
 [CTranslate2](https://github.com/OpenNMT/CTranslate2), and
-[Silero VAD](https://github.com/snakers4/silero-vad). Your voice stays with you.
+[Silero VAD](https://github.com/snakers4/silero-vad). The live engine on Linux is
+based on the MIT-licensed speech code of
+[T3 Code](https://github.com/pingdotgg/t3code) and on
+[Hex](https://github.com/anomalyco/hex)'s cleanup model; Svara is unofficial and
+not affiliated with either. Full credits: [`engine/NOTICE.md`](engine/NOTICE.md).
+Your voice stays with you.

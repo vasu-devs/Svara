@@ -230,7 +230,8 @@ class MyWhisperApp:
             # the idle timer frees everything after model.unload_after_min.
             def _preload():
                 self.transcriber.ensure()
-                self.cleanup.llm.warm(self.cleanup.level)
+                if not self._live_engine:   # it cleans its own text
+                    self.cleanup.llm.warm(self.cleanup.level)
                 self._schedule_unload()
             threading.Thread(target=_preload, daemon=True, name="preload").start()
 
@@ -932,8 +933,9 @@ class MyWhisperApp:
         if self._unload_after_s:
             threading.Thread(target=self.transcriber.ensure, daemon=True,
                              name="model-load").start()
-            threading.Thread(target=self.cleanup.llm.warm, args=(self.cleanup.level,),
-                             daemon=True, name="llm-warm").start()
+            if not self._live_engine:
+                threading.Thread(target=self.cleanup.llm.warm, args=(self.cleanup.level,),
+                                 daemon=True, name="llm-warm").start()
         self._cap_warned = False
         # Context snapshot: which app gets this dictation (per-app rules,
         # injection strategy, locale), and its window title's proper nouns →
@@ -967,9 +969,10 @@ class MyWhisperApp:
             log.info("live typing disabled for %s (elevated) — text is inserted "
                      "when you finish", self._ctx.app or "this window")
         self._stream_ctx = {"typed_total": 0, "mode": mode,
-                            "utterance": self._ctx}
+                            "utterance": self._ctx, "live_lock": threading.Lock()}
         if mode in ("preview", "live"):
-            threading.Thread(target=self._streamer, args=(self._stream_ctx,),
+            target = self._live_streamer if self._live_engine else self._streamer
+            threading.Thread(target=target, args=(self._stream_ctx,),
                              daemon=True, name="streamer").start()
         log.info("● recording…")
 
@@ -1112,7 +1115,10 @@ class MyWhisperApp:
                 fin.cancel()
             if (self._stream_ctx or {}).get("ime") and self.ime is not None:
                 self.ime.clear()
-            self._stream_ctx = None  # stops the streamer thread
+            dropped, self._stream_ctx = self._stream_ctx, None  # stops the streamer thread
+        if dropped and self._live_engine:
+            threading.Thread(target=self._drop_live, args=(dropped,), daemon=True,
+                             name="live-cancel").start()
         self.overlay.hide()
         self._schedule_unload()
         if self.tray:
@@ -1409,6 +1415,113 @@ class MyWhisperApp:
                         log.debug("streaming pass failed", exc_info=True)
             time.sleep(max(0.05, interval - (time.perf_counter() - t_start)))
 
+    @property
+    def _live_engine(self) -> bool:
+        return self.cfg["model"].get("backend") == "live"
+
+    def _live_streamer(self, ctx: dict):
+        """The live engine's path: hand audio over as it arrives and show what
+        comes back. The engine revises its own text, so there is nothing to
+        agree on, trim or polish here."""
+        self.transcriber.ensure()
+        backend = self.transcriber.backend
+        if backend is None or ctx is not self._stream_ctx:
+            return   # the load failed and said why, or this dictation is over
+        if not backend.alive:
+            log.warning("the live engine had stopped — starting it again")
+            self.transcriber.unload()
+            if not self.transcriber.ensure():
+                return
+            backend = self.transcriber.backend
+        from .asr.live import TypedText, dictionary_words
+        backend.words = dictionary_words(self.cfg.get("dictionary"))
+        ctx["screen"], ctx["typed"] = LiveScreen(), TypedText()
+        with ctx["live_lock"]:
+            if ctx.get("ended"):
+                return
+            session = ctx["live"] = backend.open(
+                lambda settled, moving: self._show_live(ctx, settled, moving))
+        while (self.recorder.recording and ctx is self._stream_ctx
+               and not self._shutdown.is_set()):
+            audio = self.recorder.snapshot()
+            if audio is not None and len(audio) > session.fed:
+                with ctx["live_lock"]:
+                    if ctx.get("ended"):
+                        return
+                    session.feed(audio[session.fed:])
+            time.sleep(0.05)
+
+    def _show_live(self, ctx: dict, settled: str, moving: str):
+        """One update. Fields that take an inline preview get all of it; by
+        keystroke only settled words are typed, so the cursor does not flicker
+        over guesses, and the pill carries the rest."""
+        utt = ctx.get("utterance", self._ctx)
+        whole = (settled + moving).strip()
+        with self._stop_lock:
+            if ctx is not self._stream_ctx or not self.recorder.recording:
+                return
+            # Mid-correction the engine can lose most of the sentence for an update
+            # or two. Half the text vanishing is shown once two updates agree on it.
+            doubt, ctx["doubt"] = ctx.get("doubt"), None
+            if len(whole) < len(ctx.get("preview_text") or "") / 2 and (
+                    doubt is None or not whole.startswith(doubt)):
+                ctx["doubt"] = whole
+                return
+            inline = (self.ime is not None and self.ime.active
+                      and ctx.get("ime_gen", self.ime.generation) == self.ime.generation)
+            typing = (ctx["mode"] == "live" and not inline and not self.hotkey.held
+                      and self.injector.streams_into(utt))
+            ctx["preview_text"] = whole
+            if inline:
+                ctx["ime"] = True
+                ctx.setdefault("ime_gen", self.ime.generation)
+                self.ime.preedit(whole + (" " if whole else ""))
+            elif typing:
+                self._type_live(ctx, ctx["typed"].update(settled, moving), utt)
+        self.overlay.set_preview("" if inline else whole)
+
+    def _type_live(self, ctx: dict, text: str, utt) -> None:
+        if utt is not None and utt.is_terminal:
+            text = text.replace("\n", " ")   # Enter at a prompt is a submit
+        screen, before = ctx["screen"], ctx["screen"].text
+        screen.text = text + " " if text else ""
+        if screen.text != before:
+            self._sync_screen(screen, before, utt)
+
+    def _drop_live(self, ctx: dict):
+        with ctx["live_lock"]:
+            ctx["ended"] = True
+        if ctx.get("live") is not None:
+            try:
+                ctx["live"].cancel()
+            except Exception:  # noqa: BLE001 — the next dictation restarts a dead engine
+                log.warning("cancelling the live engine failed", exc_info=True)
+
+    def _finish_live(self, audio, ctx: dict) -> tuple[str, int]:
+        """The rest of the audio, then the engine's final text, delivered once."""
+        utt = ctx.get("utterance", self._ctx)
+        with ctx["live_lock"]:
+            ctx["ended"] = True
+        session = ctx.get("live")
+        if session is None:      # released before the engine was up
+            self.transcriber.ensure()
+            text = " ".join(t for t, _s, _e in self.transcriber.transcribe(audio))
+        else:
+            session.feed(audio[session.fed:])
+            text = session.finish()
+        text = text.strip()
+        screen = ctx.get("screen")
+        if ctx.get("ime"):
+            text = self._auto_transform(text) if text else text
+            return text, self._commit_inline(text, ctx.get("ime_gen"))
+        if screen is not None and screen.text:
+            self._type_live(ctx, text, utt)
+            return text, len(screen.text)
+        if not text:
+            return "", 0
+        text = self._auto_transform(text)
+        return text, self.injector.inject(text, utt)
+
     def _commit_inline(self, text: str, gen) -> int:
         """Turn the inline preview into text, in the field it started in and
         nowhere else. If that field lost focus the app has already kept the
@@ -1496,6 +1609,19 @@ class MyWhisperApp:
                     path = self.voice.save_take(audio)
                     log.info("take %s: %.1fs", "saved" if path else "too short, read it again", dur)
                     self._show_prompt()
+                    continue
+                if self._live_engine:
+                    t0 = time.perf_counter()
+                    text, n = self._finish_live(audio, ctx or {"live_lock": threading.Lock()})
+                    self.overlay.hide()
+                    if not text:
+                        self.recorder.discard_recovery()
+                        log.info("(no speech detected — %.1fs of audio)", dur)
+                        continue
+                    self.session_words += len(text.split())
+                    self._record_history(text)
+                    log.info("✓ %.1fs audio → %d chars, %.2fs after release | %s",
+                             dur, n, time.perf_counter() - t0, redact(text))
                     continue
                 self.transcriber.ensure()   # on-demand engine: wait for the load
                 fin = (ctx or {}).get("finalizer")
@@ -1753,8 +1879,8 @@ class MyWhisperApp:
 
 def run_mic_test(cfg: dict, seconds: int):
     """`--test N`: record N seconds from the mic and print the transcription."""
-    print(f"Loading model '{cfg['model']['name']}'…")
     transcriber = Transcriber(cfg["model"], required=True)
+    print(f"Loaded {transcriber.backend.model if cfg['model'].get('backend') == 'live' else cfg['model']['name']}")
     recorder = Recorder(cfg["audio"], cfg["recording"])
     recorder.open()
     time.sleep(0.5)  # let the stream + pre-roll settle

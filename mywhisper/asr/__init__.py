@@ -1,8 +1,10 @@
 """Speech-recognition backends.
 
 `asr.backend` is the config key (bridged into the model cfg at startup, since
-that is the dict every Transcriber construction receives). Three engines:
+that is the dict every Transcriber construction receives). Four engines:
 
+- **live** — rewrites itself while you speak: spoken repairs, hesitations and
+  punctuation are handled inside the engine (`engine/`, needs Node.js).
 - **faster-whisper** — the default: quality, hotwords, 90+ languages.
 - **moonshine** — English-only ONNX engine whose cost scales with audio length
   instead of a fixed 30 s pad; ~5× faster on the short windows live streaming
@@ -21,7 +23,7 @@ log = logging.getLogger(__name__)
 
 __all__ = ["AsrBackend", "BackendCaps", "Segment", "BACKENDS", "create"]
 
-BACKENDS = ("faster-whisper", "moonshine", "hybrid")
+BACKENDS = ("faster-whisper", "moonshine", "hybrid", "live")
 
 
 def create(mcfg: dict, backend: str = "faster-whisper") -> AsrBackend:
@@ -36,6 +38,11 @@ def create(mcfg: dict, backend: str = "faster-whisper") -> AsrBackend:
         log.warning("model.backend=moonshine is English-only but language=%r "
                     "— using faster-whisper", mcfg.get("language"))
         name = "faster-whisper"
+    if name == "live":
+        # No fallback: its text is typed as finished prose, so another engine
+        # standing in for it would skip the cleanup the user expects.
+        from .live import LiveBackend
+        return LiveBackend(mcfg)
     if name == "hybrid":
         from .hybrid import HybridBackend
         return HybridBackend(mcfg)

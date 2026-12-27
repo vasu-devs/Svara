@@ -257,13 +257,14 @@ def main() -> int:
         except (OSError, ValueError):
             pass
 
-    # Engine selection: asr.backend / asr.moonshine are the documented keys;
+    # Engine selection: asr.backend / asr.moonshine / asr.live are the documented keys;
     # they ride in the model cfg because that is the dict every Transcriber
     # construction receives (app, setup, model/device switches, --bench).
     # setdefault, so a hand-set model.backend override still wins.
     asr_cfg = cfg.get("asr") or {}
     cfg["model"].setdefault("backend", asr_cfg.get("backend", "faster-whisper"))
     cfg["model"].setdefault("moonshine", asr_cfg.get("moonshine", "tiny"))
+    cfg["model"].setdefault("live", asr_cfg.get("live") or {})
 
     # Personal dictionary (config section + dictionary.yaml overlay) →
     # decode-time recognition boost (names, jargon).

@@ -31,6 +31,36 @@ def _report(status, msg, level):
         print(f"  [{status}] {msg}")
 
 
+def _live_doctor(cfg: dict, failures: int) -> int:
+    """The live engine replaces every check below the microphone."""
+    from .asr import live
+    print("\n[2/2] Live engine (local files only)")
+    choice = (cfg["model"].get("live") or {}).get("model") or "parakeet"
+    name = live.MODELS.get(choice, choice).split("/")[-1].removesuffix("-gguf")
+    if not list((live.DATA / "speech" / "models").glob(f"{name}*.gguf")):
+        _fail(f"{name} is not in {live.DATA}")
+        _warn("Run ./run.sh once online to download it. Diagnostics never download models.")
+        failures += 1
+    else:
+        try:
+            import numpy as np
+            t0 = time.perf_counter()
+            backend = live.LiveBackend(cfg["model"])
+            load_s, t0 = time.perf_counter() - t0, time.perf_counter()
+            try:
+                backend.transcribe(np.zeros(32000, np.float32))
+            finally:
+                backend.close()
+            _ok(f"{backend.model} ({backend.device_used}): load {load_s:.1f}s, "
+                f"2s-audio transcribe {time.perf_counter() - t0:.2f}s")
+        except Exception as e:  # noqa: BLE001
+            _fail(f"live engine failed: {e}")
+            failures += 1
+    print("\n" + "=" * 50)
+    print("All checks passed." if not failures else f"{failures} check(s) failed.")
+    return 1 if failures else 0
+
+
 def run_doctor(cfg: dict, dll_dirs: list[str]) -> int:
     print("Svara doctor\n" + "=" * 50)
     failures = 0
@@ -41,7 +71,7 @@ def run_doctor(cfg: dict, dll_dirs: list[str]) -> int:
     print(f"\nPython {sys.version.split()[0]} on {platform.platform()}")
 
     # 2. Audio
-    print("\n[1/4] Audio input")
+    print(f"\n[1/{2 if cfg['model'].get('backend') == 'live' else 4}] Audio input")
     try:
         import sounddevice as sd
 
@@ -54,6 +84,9 @@ def run_doctor(cfg: dict, dll_dirs: list[str]) -> int:
     except Exception as e:  # noqa: BLE001
         _fail(f"no usable microphone: {e}")
         failures += 1
+
+    if cfg["model"].get("backend") == "live":
+        return _live_doctor(cfg, failures)
 
     # 3. CUDA DLLs + CTranslate2
     print("\n[2/4] CUDA runtime (pip-installed cuBLAS/cuDNN)")

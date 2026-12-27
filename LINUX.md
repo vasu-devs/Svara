@@ -1,13 +1,16 @@
 # Svara on Linux (Wayland / Hyprland)
 
-A source build of the same app, tuned for the lowest footprint that still wins
-on accuracy and latency on a CPU. Nothing Windows-specific was removed; the
-platform seams below pick a Linux implementation at import time.
+A source build of the same app, with an engine that corrects itself while you
+speak: say "send it to Alice, sorry, to Bob" and the text field ends up with
+"to Bob". Nothing Windows-specific was removed; the platform seams below pick a
+Linux implementation at import time.
 
 ```sh
-./run.sh            # first run creates .venv and downloads the models (~250 MB)
+./run.sh            # first run builds .venv and the engine (~760 MB on disk), and
+                    #   downloads the speech and cleanup models (~770 MB)
+./run.sh --doctor   # check the microphone and the engine, download nothing
 ./run.sh --test 3   # record 3 s from the mic, print the transcript, exit
-./run.sh --bench    # latency + WER on this machine (bench/corpus)
+./run.sh --bench    # speed and accuracy on this machine (bench/corpus)
 ./run.sh -v         # verbose log; logs/mywhisper.log always has the full one
 ```
 
@@ -17,6 +20,9 @@ or **double-tap** it (a soft sound answers) and the words land at your
 cursor as you talk; tap once, click the island, or stay quiet for 8 s to
 finish. Quit with `systemctl --user stop svara`.
 
+**No Copilot key?** Set `recording.hotkey: right alt` (or any key) in
+`config-linux.yaml`.
+
 ## Requirements
 
 | Need | Why | On CachyOS |
@@ -24,6 +30,8 @@ finish. Quit with `systemctl --user stop svara`.
 | Hyprland | it owns the keyboard, so it fires the hotkey for us; set `input:numlock_by_default = true` so Svara's virtual keyboard matches your Num Lock (otherwise each dictation flips the lock state and a lock-key OSD flashes) | present |
 | `wl-clipboard` | paste path and non-ASCII text | present |
 | `/dev/uinput` writable by you | the virtual keyboard that types | an ACL already grants it; otherwise `sudo usermod -aG input $USER` and a udev rule |
+| Node.js 22.15 or newer, with npm | builds and runs the speech engine. A Node from nvm or mise may be missing from a systemd service's PATH: put its full path in `asr.live.node` | `pacman -S nodejs npm` |
+| Vulkan loader and driver | optional: the engine's fast path. Without them it runs on the processor | `vulkan-icd-loader` and your card's driver |
 | Python 3.13 with Tk, `uv` | venv; Tk only for the optional windows | the mise Python 3.13 has Tk 9 |
 | `portaudio` | mic capture through PipeWire's ALSA bridge | present |
 
@@ -52,11 +60,45 @@ Trying it without a key press:
 echo down > $XDG_RUNTIME_DIR/svara-hotkey.fifo; sleep 2; echo up > $XDG_RUNTIME_DIR/svara-hotkey.fifo
 ```
 
-## Engine choice
+## The live engine
 
 `config-linux.yaml` is the only file `run.sh` adds on top of the code
-defaults. The engine was picked by `--bench` on this machine (i7-13650HX, CPU
-int8, 3 reference clips, 59 s of audio):
+defaults. It sets `asr.backend: live`: the speech pipeline of T3 Code, with the
+live preview and spoken repairs Svara's author wrote for it, running as a child
+process (`engine/`, credits in [`engine/NOTICE.md`](engine/NOTICE.md)). Svara is
+not affiliated with T3 Tools.
+
+- The current phrase is heard again about five times a second, so the words can
+  still change until the phrase settles. Hesitations go, repairs are applied and
+  punctuation comes with it; no language model and no second pass afterwards.
+- Hands-free, settled words are typed. A word is retyped once a change has held
+  for about half a second; commas and capitals are put right when you finish. In
+  a field with the inline preview, or with the key held, the moving words show
+  as a preview and the finished text lands once.
+- `dictionary.words` and `replacements` are passed to it (at most 100 words).
+- The graphics card is used through Vulkan, whatever its maker. Without one it
+  runs on the processor, where the text moves about once a second.
+- `cleanup.*`, spoken commands such as "delete the last sentence" and the voice
+  adaptation below belong to the engines further down, not to this one.
+
+Measured on this laptop (i7-13650HX, RTX 4060) with a 20 s recording played at
+speaking pace, and with that same recording in T3 Code's own build:
+
+| | first words | an update every | done after you stop |
+|---|---|---|---|
+| graphics card | 0.9 s | 0.2 s | 0.2 s |
+| processor only | 2.4 s | 1.1 s | 0.7 s |
+
+The final text was the same, word for word, as T3 Code's build on the same
+hardware. `asr.live.model: nano` (Cohere Transcribe 2 Nano, 528 MB, 14 languages)
+kept the same pace on the graphics card in English; the other 13 languages have
+not been tried in Svara yet.
+
+## The engines before it
+
+`asr.backend: hybrid`, `moonshine` and `faster-whisper` still work, and need no
+Node.js at run time. These were picked by `--bench` on this machine (i7-13650HX,
+CPU int8, 3 reference clips, 59 s of audio):
 
 | Engine | Params | Peak RSS | First word | Partial p95 | Final p95 | WER |
 |---|---|---|---|---|---|---|
@@ -100,9 +142,9 @@ below is used. `injection.inline_preview: false` turns it off. The log says
 `inline preview armed` at start and the island shows only the bars while a
 preview is inline.
 
-## Dictation flow: words at the cursor, sentences polished in place
+## Dictation flow of the hybrid engine
 
-`config-linux.yaml` runs the stream and the polish at the same time:
+With `asr.backend: hybrid`, the stream and the polish run at the same time:
 
 1. The last few seconds are decoded every ~200 ms: by **Moonshine base**
    (CPU, 61M, up in 1.2 s) for the first seconds after a cold start, then by
@@ -290,7 +332,7 @@ in `~/.local/share/svara/voice/adapt.json`; a kept model lives under
 ## Installing from a release
 
 ```sh
-tar xzf Svara-0.8.0-linux.tar.gz && mv svara-0.8.0-linux ~/Svara && cd ~/Svara
+tar xzf Svara-0.9.0-linux.tar.gz && mv svara-0.9.0-linux ~/Svara && cd ~/Svara
 ./run.sh --test 3                                   # first run builds .venv and fetches models
 mkdir -p ~/.config/systemd/user && cp linux/svara.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now svara.service
@@ -301,6 +343,12 @@ systemctl --user daemon-reload && systemctl --user enable --now svara.service
 Quickshell shell: copy it next to your `shell.qml`, add
 `Onboarding { dict: <your feed object> }`, and feed it
 `$XDG_RUNTIME_DIR/svara-island.json` the way the island section above does.
+
+To make that archive from a commit (the website is left out):
+
+```sh
+git archive --format=tar.gz --prefix=svara-0.9.0-linux/ -o Svara-0.9.0-linux.tar.gz HEAD ':!web' ':!releases'
+```
 
 ## Always on, light when idle
 
@@ -338,8 +386,11 @@ WantedBy=graphical-session.target
 ## Tests
 
 ```sh
-.venv/bin/python -m unittest tests.test_linux_desktop tests.test_injection tests.test_pipeline tests.test_cleanup tests.test_config_integrity tests.test_redact tests.test_streaming -q
+.venv/bin/python -m unittest tests.test_live_engine tests.test_linux_desktop tests.test_injection tests.test_pipeline tests.test_cleanup tests.test_config_integrity tests.test_redact tests.test_streaming -q
 ```
+
+`SVARA_LIVE_CLIP=clip.wav` (16 kHz mono) makes `test_live_engine` run the real
+engine through the app and print every step the text field went through.
 
 `test_install`, `test_hotkey_gesture` and `test_hotkey_real_keys` are
 Windows-only and fail on Linux by design.

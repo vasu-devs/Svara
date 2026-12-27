@@ -278,7 +278,9 @@ streaming:
                               #   improve continuation OR induce repetition.
 
 asr:
-  backend: faster-whisper     # faster-whisper | moonshine | hybrid
+  backend: faster-whisper     # faster-whisper | moonshine | hybrid | live
+                              #   live = text that corrects itself while you speak
+                              #   (Linux for now, needs Node.js; see LINUX.md)
                               #   hybrid = Moonshine for the live word-by-word passes
                               #   (~5× faster on CPU: 94ms vs 628ms on a 1s window,
                               #   measured) + Whisper for the final quality pass with

@@ -32,12 +32,17 @@ DEFAULTS: dict = {
                                         #   first hotkey, free the RAM after N idle minutes
     },
     "asr": {
-        "backend": "faster-whisper",    # faster-whisper | moonshine | hybrid —
+        "backend": "faster-whisper",    # faster-whisper | moonshine | hybrid | live —
                                         # hybrid = moonshine partials (~5× faster
                                         # live typing on CPU) + whisper finals;
                                         # see mywhisper/asr/
         "moonshine": "tiny",            # tiny | base — engine size for
                                         # moonshine/hybrid (tiny won --bench)
+        "live": {                       # the engine in engine/ (needs Node.js)
+            "model": "parakeet",        # parakeet (English) | nano (14 languages)
+            "device": "auto",           # auto | cpu
+            "node": None,               # path to node; None = the one on PATH
+        },
     },
     "recording": {
         "mode": "hold_to_record",       # hold_to_record | press_to_toggle

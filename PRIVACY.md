@@ -14,16 +14,17 @@ turn each of those off.
 
 Nothing that you dictate. Ever.
 
-Svara opens exactly two kinds of network connection, both optional and both
-listed here:
+Svara opens only these network connections, and each one is optional:
 
 | Connection | When | What is sent | Turn it off |
 |---|---|---|---|
 | **huggingface.co** | first run only, and when you switch models | a model download request. No audio, no text. | pre-download the model, or run offline after the first launch |
+| **github.com** | first run on Linux only | a download request for the live engine's cleanup model. No audio, no text. | stay offline after the first launch |
+| **registry.npmjs.org, pypi.org** | first `./run.sh` on Linux only | download requests for the engine's and Svara's own libraries. No audio, no text. | the packaged Windows build needs neither |
 | **api.github.com** | every 24 h, packaged builds only | a version check. No audio, no text, no identifier. | `update.check: false` |
 | **localhost:11434 / :1234** | only if you enabled LLM cleanup | your transcript, to **your own** Ollama / LM Studio, on **your own** machine | `cleanup.level` below `high` and `cleanup.llm.enabled: false` |
 
-The third one is not "the internet" — it is a loopback socket to a server you
+The last one is not "the internet" — it is a loopback socket to a server you
 started yourself. If you have not installed Ollama or LM Studio, Svara never
 opens it.
 
@@ -34,7 +35,9 @@ disabled by default — **absent**.
 
 ## What Svara writes to your disk
 
-All of it under `%LOCALAPPDATA%\Svara`, all of it yours to delete.
+On Windows all of it is under `%LOCALAPPDATA%\Svara`; on Linux it is in the
+Svara folder itself, plus `~/.local/share/svara` for the live engine's models.
+All of it is yours to delete.
 
 | File | Contains | Controlled by |
 |---|---|---|
@@ -45,10 +48,15 @@ All of it under `%LOCALAPPDATA%\Svara`, all of it yours to delete.
 | `config.yaml`, `state.json` | settings | you |
 | `logs/mywhisper.log` | **diagnostics only — no transcript content** | see below |
 | `logs/recovery.raw` | audio of an *in-progress* dictation, deleted the moment it is transcribed | `recording` |
+| `logs/last-test.wav` | the clip you record with `--test`, kept until the next one | only `--test` writes it |
 
 Audio is otherwise never written to disk. It lives in RAM, and outside a
 recording only ~1 second of it exists at a time (the pre-roll ring buffer that
 stops your first word being clipped).
+
+On Linux the live engine is a second process on your machine (`engine/`, run by
+Node.js). Svara passes it audio and gets text back over a pipe, not a socket.
+Neither is written to a log.
 
 ### The log file
 

@@ -106,6 +106,9 @@ class Transcriber:
         with self._lock:
             if self.backend is None:
                 return
+            close = getattr(self.backend, "close", None)
+            if close is not None:
+                close()
             self.backend = None
             self.error = None
         gc.collect()

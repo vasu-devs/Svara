@@ -13,9 +13,16 @@ model:
                               #   first word after a break wait 2-7 s for the models.
 
 asr:
-  backend: hybrid             # Moonshine base for the live partials (54 ms to first word,
-  moonshine: base             #   61M params, CPU) + model.name for every final decode.
-                              #   English-only partials; other languages go to Whisper.
+  backend: live               # corrects itself while you speak: "to Alice, sorry, to Bob"
+                              #   becomes "to Bob" in the text field. English. It punctuates
+                              #   and cleans its own text, so `cleanup`, `model.name` and
+                              #   `model.device` are only read by the engines below.
+  live:
+    model: parakeet           # parakeet (English) | nano (Cohere Transcribe 2, 14 languages:
+                              #   set model.language too)
+    device: auto              # auto = the graphics card through Vulkan when there is one | cpu
+  moonshine: base             # for `backend: hybrid`, the engine before this one: Moonshine
+                              #   live partials + model.name for every final decode
 
 recording:
   hotkey: super + shift + f23 # the Copilot key (it sends Shift+Super+F23), bound through
@@ -30,7 +37,8 @@ recording:
                                   #   stop tap can never leave the mic open
 
 streaming:
-  mode: live                  # raw words land at your cursor as they are agreed on; each
+  mode: live                  # words land at your cursor once they are settled, and change
+                              #   when you change your mind. With `backend: hybrid`: each
                               #   sentence is then rewritten in place once it is polished
                               #   (decoded on the GPU, cleaned, LLM). While the key is HELD
                               #   nothing types (a held Alt eats keystrokes): the island
