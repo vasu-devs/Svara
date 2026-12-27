@@ -31,6 +31,20 @@ def sustained_clip(target):
     return " ".join(words)
 
 
+def check_scroll(page, result):
+    editor = page.locator("textarea")
+    dot = page.get_by_role("slider", name="Scroll transcript")
+    expect(editor).to_have_css("scrollbar-width", "none")
+    editor.fill((result + " ") * 6)
+    dot.press("Home")
+    assert editor.evaluate("e => e.scrollTop === 0 && e.scrollHeight > e.clientHeight")
+    dot.press("End")
+    assert editor.evaluate("e => e.scrollHeight - e.clientHeight - e.scrollTop < 2")
+    editor.fill("Short edit")
+    expect(dot).to_be_hidden()
+    editor.fill(result)
+
+
 def check(browser, site, clip, expected):
     context = browser.new_context(permissions=["microphone", "clipboard-read", "clipboard-write"])
     page = context.new_page()
@@ -50,6 +64,11 @@ def check(browser, site, clip, expected):
     page.add_init_script("""
         const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         window.tracks = [];
+        document.addEventListener("click", e => {
+          if (e.target.closest('button[aria-describedby="trial-privacy"]')) {
+            window.startClick = performance.now();
+          }
+        }, true);
         navigator.mediaDevices.getUserMedia = async options => {
           const stream = await get(options);
           tracks.push(...stream.getTracks());
@@ -59,13 +78,19 @@ def check(browser, site, clip, expected):
     """)
     page.goto(site, wait_until="networkidle")
     button("Try in browser").click()
-    expect(page.locator("#trial-privacy")).to_contain_text("Audio goes to Svara")
+    expect(page.locator("#trial-privacy")).to_contain_text("Your audio streams to Svara’s servers as you speak")
+    expect(page.locator("#trial-privacy")).to_contain_text(f'{RELEASE["trialSeconds"]} seconds')
     assert not sockets and page.evaluate("tracks.length === 0")
-    button("Record and send").click()
+    button("Start dictating").click()
     button("Stop").wait_for()
     assert sockets == [site.replace("https://", "wss://") + "/dictate/" + RELEASE["tag"]]
     assert {"ready": RELEASE["sha256"], "seconds": RELEASE["trialSeconds"]} in events
-    page.wait_for_function("document.querySelector('[data-tentative]') !== null", timeout=10000)
+    first = page.wait_for_function("document.querySelector('[data-tentative]') && performance.now()", timeout=10000)
+    start, mic = page.evaluate("[startClick, micStart]")
+    print(f"Click to microphone {(mic-start)/1000:.2f}s, microphone to first text {(first.json_value()-mic)/1000:.2f}s")
+    limit = RELEASE["trialSeconds"]
+    expect(page.get_by_role("timer")).to_contain_text(f"/ {limit // 60}:{limit % 60:02d}")
+    expect(page.locator(".trial-dot")).to_be_hidden()
     field = page.locator("[data-dictation]")
     assert field.inner_text().strip()
     assert float(field.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")) <= 19
@@ -89,6 +114,8 @@ def check(browser, site, clip, expected):
     else:
         assert re.sub(r"[^a-z ]", "", result.lower()) == "hello world this is a svara benchmark clip"
     assert page.evaluate("tracks.length === 1 && tracks[0].readyState === 'ended'")
+    if expected:
+        check_scroll(page, result)
     button("Copy text").click()
     assert page.evaluate("navigator.clipboard.readText()") == result
     assert not downloads

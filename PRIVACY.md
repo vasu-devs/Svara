@@ -4,7 +4,7 @@
 are installed, you can dictate offline.
 
 **Website trial.** The optional [browser trial](https://svara.siddhvasudev.com/)
-runs the desktop speech engine on Vercel. Choosing **Record and send** starts
+runs the desktop speech engine on Vercel. Choosing **Start dictating** opens
 a connection. After you allow microphone access, the page streams up to 60
 seconds of audio over an encrypted WebSocket. The service sends live text
 back to the page. It does not write recordings or transcripts to storage or
@@ -13,7 +13,7 @@ metadata such as IP addresses, request paths, timing and error codes.
 
 Stop, cancel or close the trial to release the microphone. The result stays
 in the page until you close the dialog or start over. If you select **Copy
-text**, your device manages the clipboard. **Play example** uses prerecorded
+text**, your device manages the clipboard. **See example** uses prerecorded
 text and never requests your microphone. Use the desktop app for sensitive
 dictation that must stay on your device.
 
@@ -145,8 +145,8 @@ uploading screenshots of your screen to their servers.
 ## Checking the processing location
 
 To check the desktop app, install its models and dictate while offline.
-For the website trial, the browser’s network inspector shows the connection
-to `/dictate/` after you choose **Record and send**. The service lives in
+For the website trial, the browser’s network inspector shows the WebSocket connection
+to `/dictate/` after you choose **Start dictating**. The service lives in
 [`web/trial/server.py`](web/trial/server.py). Neither mode makes a compliance
 certification claim.
 

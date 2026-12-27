@@ -334,14 +334,17 @@ html:has(.trial[open]) { overflow: hidden; }
   font-size: 14px;
   font-weight: 500;
 }
-.trial-status time { font-variant-numeric: tabular-nums; }
+.trial-status [role="timer"] { font-variant-numeric: tabular-nums; }
 .trial-meter { width: 76px; height: 20px; color: var(--ink); }
+.trial-field, p.trial-text { margin: 12px auto 22px; }
+.trial-field { position: relative; }
+.trial-field:has([data-dictation]:empty) { margin-top: 0; }
 .trial-text {
   display: block;
-  margin: 12px auto 22px;
   width: 100%;
   max-height: 5lh;
   overflow: auto;
+  overscroll-behavior: contain;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   background: transparent;
@@ -350,11 +353,37 @@ html:has(.trial[open]) { overflow: hidden; }
   font: 450 clamp(17px, 1.35vw, 19px)/1.48 var(--font-sans), sans-serif;
   letter-spacing: -.02em;
   text-align: center;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
+.trial-text::-webkit-scrollbar { display: none; }
 p.trial-text { max-width: 32ch; text-wrap: balance; }
 textarea.trial-text { resize: none; height: auto; field-sizing: content; min-height: 1lh; }
-[data-dictation]:empty { margin: 0 auto 22px; }
+/* The visible dot is 8px. The transparent hit area sits outside the text. */
+.trial-dot {
+  appearance: none;
+  position: absolute;
+  left: 100%;
+  top: 0;
+  width: 26px;
+  height: 100%;
+  writing-mode: vertical-lr;
+  direction: ltr;
+  background: transparent;
+  touch-action: none;
+  cursor: ns-resize;
+  opacity: .68;
+  --dot: radial-gradient(circle, #0d0d12 3.75px, #ffffffcf 4px 5px, transparent 5.6px);
+}
+.trial-dot:is(:hover, :active, :focus-visible) { opacity: 1; }
+@media (forced-colors: none) {
+  .trial-dot:focus-visible {
+    outline: none;
+    --dot: radial-gradient(circle, #0d0d12 3.75px, #ffffffcf 4px 5px, transparent 5.6px 7px, var(--accent) 7.5px 9px, transparent 9.5px);
+  }
+}
+.trial-dot::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; background: var(--dot); }
+.trial-dot::-moz-range-thumb { width: 26px; height: 26px; border: 0; background: var(--dot); }
+.trial-dot::-moz-range-track { background: transparent; }
 [data-dictation] [data-tentative] { opacity: .5; }
 @media (prefers-reduced-motion: no-preference) {
   [data-dictation] span { transition: opacity 160ms ease-out; }
@@ -404,6 +433,7 @@ textarea.trial-text { resize: none; height: auto; field-sizing: content; min-hei
 }
 @media (max-height: 450px) {
   .trial-body { padding: 8px 0 22px; }
-  .trial-text { max-height: 3lh; margin: 8px auto 14px; }
+  .trial-text { max-height: 3lh; }
+  .trial-field, p.trial-text { margin: 8px auto 14px; }
   .trial-note:not(:empty) { margin-top: 10px; }
 }

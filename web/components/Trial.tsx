@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { record, trialEndpoint } from "@/lib/record";
 import release from "@/trial/release.json";
-import { Dictation, Meter, empty, preview } from "./Dictation";
+import { Dictation, Meter, ScrollDot, empty, preview } from "./Dictation";
 import { SAID, UPDATES } from "./example";
 import { LEAD_IN } from "./voice";
 
@@ -18,6 +18,10 @@ const messages = {
   result: "Svara typed",
   replay: "Recorded on Svara for Linux",
 };
+
+function duration(seconds: number) {
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
 
 function Microphone() {
   return (
@@ -85,7 +89,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
     function hide() {
       if (session.current) {
         reset();
-        setNotice("Recording cancelled when you left this tab.");
+        setNotice("Dictation stopped when you left this tab.");
       }
     }
     function visibility() {
@@ -150,12 +154,12 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
       if (current.signal.aborted) return;
       reset();
       const reason = error instanceof Error ? error : null;
-      setNotice(reason?.name === "NotAllowedError" ? "Microphone blocked. Allow access or play the example."
-        : reason?.message === "busy" ? "Someone else is recording. Try again in a moment."
+      setNotice(reason?.name === "NotAllowedError" ? "Microphone blocked. Allow access or see the example."
+        : reason?.message === "busy" ? "Svara is busy. Try again in a moment."
         : reason?.message === "silent" ? "No speech detected. Try again."
         : reason?.message === "version" ? "The trial and download differ. Refresh to try again."
-        : reason?.message === "timeout" || reason?.message === "unavailable" ? "Can’t reach Svara. Retry or play the example."
-        : "Couldn’t record. Check your microphone and try again.");
+        : reason?.message === "timeout" || reason?.message === "unavailable" ? "Can’t reach Svara. Retry or see the example."
+        : "Couldn’t start dictation. Check your microphone and try again.");
     }
   }
 
@@ -183,26 +187,29 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
         <button type="button" onClick={dismiss}>Close <span aria-hidden="true">×</span></button>
       </div>
       <div className="trial-body">
-        <div role="status" className="trial-status">
+        <div className="trial-status">
           {phase === "listening" && meter.current && <Meter node={meter.current} />}
-          {exampleShown ? messages.replay : messages[phase]}
-          {phase === "listening" && <time>{Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0")}</time>}
+          <span role="status">{exampleShown ? messages.replay : messages[phase]}</span>
+          {phase === "listening" && <span role="timer" aria-live="off">{duration(Math.min(elapsed, limit))} / {duration(limit)}</span>}
         </div>
         {phase === "ready" ? <p className="trial-text">“{SAID}”</p>
-          : phase === "result" ? <textarea ref={editor} className="trial-text" aria-label="Svara typed"
-            value={text} rows={3} spellCheck={false}
-            onChange={(e) => {
-              setValue({ text: e.target.value, settled: e.target.value.length });
-              setCopied(false);
-              setNotice("");
-            }}
-          />
+          : phase === "result" ? <div className="trial-field">
+            <textarea ref={editor} className="trial-text" aria-label="Svara typed"
+              value={text} rows={3} spellCheck={false}
+              onChange={(e) => {
+                setValue({ text: e.target.value, settled: e.target.value.length });
+                setCopied(false);
+                setNotice("");
+              }}
+            />
+            <ScrollDot target={editor} text={text} />
+          </div>
           : <Dictation value={value} />}
         {exampleShown && <p className="original">“{SAID}”</p>}
         <div className="trial-actions">
           {phase === "ready" && <>
-            {endpoint && <button onClick={listen} aria-describedby="trial-privacy"><Microphone />{remote ? "Record and send" : "Record"}</button>}
-            <button onClick={play}>Play example</button>
+            {endpoint && <button onClick={listen} aria-describedby="trial-privacy"><Microphone />Start dictating</button>}
+            <button onClick={play}>See example</button>
           </>}
           {phase === "listening" && <button onClick={() => stopRecording.current?.()}><span aria-hidden="true" className="stop-icon" />Stop</button>}
           {phase !== "ready" && phase !== "result" && <button onClick={endpoint ? reset : dismiss}>Cancel</button>}
@@ -214,9 +221,8 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
         {notice && <p className="trial-note" role="alert">{notice}</p>}
         <p id="trial-privacy" className="trial-note" aria-live="polite">
           {phase === "ready" ? (remote
-            ? <>Audio goes to Svara for transcription.<br />Up to {release.trialSeconds} seconds. We don’t save audio or text.</>
+            ? <>Your audio streams to Svara’s servers as you speak.<br />Up to {release.trialSeconds} seconds. We don’t save audio or text.</>
             : "English · Audio stays on this computer.")
-            : phase === "listening" && limit - elapsed <= 10 ? "Recording stops in " + Math.max(0, limit - elapsed) + " seconds."
             : phase === "result" ? "Edit or copy your text." : ""}
         </p>
       </div>

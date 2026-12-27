@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 export type Transcript = { text: string; settled: number };
 export const empty: Transcript = { text: "", settled: 0 };
@@ -20,20 +20,61 @@ export function preview(last: Transcript, text: string, committed: string): Tran
   return { text, settled };
 }
 
-export function Dictation({ value }: { value: Transcript }) {
-  const field = useRef<HTMLDivElement>(null);
+// A native vertical slider gives the dot touch, drag and keyboard support.
+// Only follow incoming words while the reader is at the end of the transcript.
+export function ScrollDot({ target, text, live = false }: {
+  target: RefObject<HTMLElement | null>;
+  text: string;
+  live?: boolean;
+}) {
+  const dot = useRef<HTMLInputElement>(null);
+  const atEnd = useRef(true);
   useLayoutEffect(() => {
-    const node = field.current!;
-    node.scrollTop = node.scrollHeight;
-  }, [value.text]);
+    const node = target.current!;
+    const slider = dot.current!;
+    function sync() {
+      const max = node.scrollHeight - node.clientHeight;
+      atEnd.current = max - node.scrollTop <= 2;
+      slider.hidden = max <= 1;
+      slider.valueAsNumber = max > 1 ? 100 * node.scrollTop / max : 0;
+    }
+    function measure() {
+      if (live && atEnd.current) node.scrollTop = node.scrollHeight;
+      sync();
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    node.addEventListener("scroll", sync, { passive: true });
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", sync);
+    };
+  }, [target, text, live]);
 
   return (
-    <div ref={field} data-dictation="" className="trial-text" aria-live="polite" aria-atomic="true">
-      {Array.from(value.text.matchAll(/\s*\S+\s*/g), (part, i) =>
-        <span key={i + "-" + key(part[0])} data-tentative={part.index + part[0].trimEnd().length > value.settled || undefined}>
-          {part[0]}
-        </span>
-      )}
+    <input ref={dot} type="range" className="trial-dot" hidden defaultValue={0}
+      aria-label="Scroll transcript" aria-orientation="vertical"
+      onInput={(event) => {
+        const node = target.current!;
+        node.scrollTop = event.currentTarget.valueAsNumber / 100 * (node.scrollHeight - node.clientHeight);
+      }}
+    />
+  );
+}
+
+export function Dictation({ value }: { value: Transcript }) {
+  const field = useRef<HTMLDivElement>(null);
+  return (
+    <div className="trial-field">
+      <div ref={field} data-dictation="" className="trial-text" aria-live="polite" aria-atomic="true">
+        {Array.from(value.text.matchAll(/\s*\S+\s*/g), (part, i) =>
+          <span key={i + "-" + key(part[0])} data-tentative={part.index + part[0].trimEnd().length > value.settled || undefined}>
+            {part[0]}
+          </span>
+        )}
+      </div>
+      <ScrollDot target={field} text={value.text} live />
     </div>
   );
 }

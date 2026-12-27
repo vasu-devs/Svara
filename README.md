@@ -13,7 +13,7 @@ The live preview runs locally on Windows, macOS and Linux.
 
 ## Live dictation
 
-To try Svara without installing it, choose **Try in browser → Record and send** on the [website](https://svara.siddhvasudev.com/). Allow microphone access and speak for up to a minute. The website sends audio to Svara’s server and shows live text. The service saves no recordings or transcripts. The desktop app processes dictation locally.
+To try Svara without installing it, choose **Try in browser → Start dictating** on the [website](https://svara.siddhvasudev.com/). Allow microphone access and speak for up to a minute. The website sends audio to Svara’s server and shows live text. The service saves no recordings or transcripts. The desktop app processes dictation locally.
 
 | Platform | Download | Shortcut |
 | --- | --- | --- |
@@ -644,7 +644,7 @@ Two things worth knowing here:
 ## The website
 
 The [website](web/) runs Next.js and a separate speech service on Vercel.
-The browser sends audio only after the visitor selects **Record and send**
+The browser sends audio only after the visitor selects **Start dictating**
 and grants permission. See the [web guide](web/README.md) for the release
 checks, the static GitHub Pages mirror and deployment steps.
 
