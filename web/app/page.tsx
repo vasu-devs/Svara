@@ -22,11 +22,14 @@ export default function Page() {
           <a href={GITHUB}>
             GitHub <span aria-hidden="true">↗</span>
           </a>
-          <Download base={DOWNLOAD} />
+          <a href="#download">
+            All platforms <span aria-hidden="true">↓</span>
+          </a>
         </nav>
         <div className={styles.title}>
           <h1>Svara</h1>
           <p>Voice typing that fixes itself.</p>
+          <Download base={DOWNLOAD} />
         </div>
         <Plate />
       </header>

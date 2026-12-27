@@ -19,6 +19,7 @@
   height: 100dvh;
   pointer-events: none;
 }
+.cover canvas[data-motion="2d"] { image-rendering: pixelated; }
 .cover nav, .controls {
   position: absolute;
   inset: clamp(8px, 1.65svh, 28px) clamp(18px, 3vw, 56px) auto;
@@ -42,14 +43,16 @@
   text-decoration: none;
   cursor: pointer;
 }
-.cover a:hover, .controls button:hover { color: var(--gold); }
+.cover a:hover, .controls button:hover { color: var(--accent); }
 .title { pointer-events: none; text-align: center; position:relative; isolation:isolate; }
 .title::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -20% -28%;
-  background: radial-gradient(ellipse closest-side, var(--blue) 62%, transparent);
+  inset: -19% auto -19% 50%;
+  width: min(152%, 100vw);
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse closest-side, var(--ground) 62%, transparent);
 }
 /* Leave soft, label-sized clearings even while a gesture crosses a control. */
 .cover nav a, .controls > * { position: relative; isolation: isolate; }
@@ -59,8 +62,8 @@
   position: absolute;
   z-index: -1;
   inset: calc(50% - 12px) -4px;
-  background: var(--blue);
-  box-shadow: 0 0 17px 12px var(--blue);
+  background: var(--ground);
+  box-shadow: 0 0 17px 12px var(--ground);
   border-radius: 12px;
   pointer-events: none;
 }
@@ -76,6 +79,25 @@
   letter-spacing: -.024em;
   color: inherit;
 }
+/* The hero already leads to the platform list on unsupported devices. */
+.cover:has(.title a[href="#download"]) nav a[href="#download"] { display: none; }
+.title a {
+  margin-top: clamp(16px, 3.5svh, 36px);
+  padding: .8em 1.35em .84em;
+  gap: .65em;
+  background: var(--ink);
+  color: var(--ground);
+  border-radius: 999px;
+  font: 550 clamp(15px, 1.18vw, 19px)/1.2 var(--font-sans), sans-serif;
+  letter-spacing: -.025em;
+  touch-action: manipulation;
+}
+.title a:hover, .title a:focus-visible { background: var(--accent); color: var(--ground); }
+.title a:active { background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .title a { transition: background-color 160ms ease, transform 160ms ease; }
+  .title a:active { transform: scale(.98); }
+}
 .controls {
   top: auto;
   bottom: clamp(8px, 1.65svh, 28px);
@@ -84,10 +106,12 @@
   grid-template-columns: 1fr auto 1fr;
 }
 .controls a { justify-self: center; }
-.controls button { justify-self: end; }
+.pattern { justify-self: end; display: flex; align-items: center; }
+.pattern .play { justify-content: center; width: 44px; margin: 0 -12px 0 6px; }
 .controls small { margin-left: .5em; font: 400 .85em/1 var(--font-mono), monospace; }
 @media (aspect-ratio < 1.15) {
   .title h1 { font-size: 22vw; }
+  .title a { margin-top: clamp(18px, 5.2vw, 32px); }
   .title p { font-size: clamp(14px, 4.4vw, 24px); }
 }
 @media (max-width: 630px) {
@@ -95,18 +119,16 @@
   .controls a span { display:none; }
 }
 @media (max-width: 500px) {
-  .verb { display: none; }
-  .controls button > span::first-letter { text-transform: uppercase; }
+  .title a { max-width: 74vw; padding-inline: 1.1em; text-wrap: balance; }
+  .title a svg { flex-shrink: 0; }
   .controls small { margin-left: .15em; }
   .controls button { gap: .2em; }
 }
 @media (max-width: 355px) {
-  .controls { display:flex; }
-  .hint { display: none; }
-  .controls a { width:auto; }
-  .controls a span { display:inline; }
+  .pattern button > span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cover, .cover:active { cursor: pointer; }
   .hint { visibility:hidden; }
+  .pattern .play { display: none; }
 }

@@ -20,22 +20,25 @@ function desktopDownload(ua: string) {
 export function Download({ base }: { base: string }) {
   const [target, setTarget] = useState<string[]>();
   useEffect(() => {
-    const wide = window.matchMedia("(min-width: 661px)");
-    const update = () => setTarget(wide.matches ? desktopDownload(navigator.userAgent) : undefined);
-    update();
-    wide.addEventListener("change", update);
-    return () => wide.removeEventListener("change", update);
+    setTarget(desktopDownload(navigator.userAgent));
   }, []);
+
   return (
-    <div className="download-nav">
-      <a href="#download" className={target ? "all-platforms" : undefined}>
-        {target ? "All platforms" : "Download"} <span aria-hidden="true">↓</span>
-      </a>
-      {target && (
-        <a href={base + target[1]} className="direct-download">
-          Download for {target[0]} <span aria-hidden="true">↓</span>
-        </a>
-      )}
-    </div>
+    <a href={target ? base + target[1] : "#download"} className={target ? "direct-download" : undefined}>
+      {target ? `Download for ${target[0]}` : "View downloads"}
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 3v13m-5-5 5 5 5-5M4 20h16" />
+      </svg>
+    </a>
   );
 }

@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   OrthographicCamera,
   Points,
   Scene,
@@ -23,10 +24,11 @@ export const patternCount = modes.length;
 function pixel(rgb: number) {
   return new Uint32Array(new Uint8Array([rgb >>> 16, rgb >>> 8, rgb, 255]).buffer)[0];
 }
-const blue = 0x172cc0;
 // One ordered screen for both drawing paths, anchored in device pixels.
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const pigment = [0xffa645, 0xffcf71, 0xffefd1].map(pixel);
+// Low ranks take colour first. Overlapping grains fill in the rest of the screen.
+const weights = bayer.map((v) => 2 ** (0.95 - 0.61 * (v + 0.5)));
+const attributes = ["position", "second", "third", "fourth"];
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 function pattern(w: number, h: number, n: number, mode: number) {
@@ -34,95 +36,84 @@ function pattern(w: number, h: number, n: number, mode: number) {
     wide = w / h >= 1.15;
   const [m, k, sign] = modes[mode];
   const factor = (Math.PI / 2) * (wide ? 0.92 : 1.03);
-  const nx = Math.ceil((240 * w) / (2 * half)),
-    ny = Math.ceil((240 * h) / (2 * half));
-  // Sample the equilibrium density once. It replaces the original 170-frame
-  // warm-up, so first paint and reduced motion both show a settled pattern.
-  const cdf = new Float64Array(nx * ny);
-  const a = new Float32Array(nx),
-    b = new Float32Array(nx);
-  const tx = wide ? Math.max(0.71, 0.45 * Math.min(w / h, 1.6)) : 0.86;
-  const ty = wide ? Math.max(0.34, 122 / h) : 0.49;
-  for (let x = 0; x < nx; x++) {
-    const f = ((((x + 0.5) / nx - 0.5) * w) / half) * factor;
-    a[x] = Math.cos(f * m);
-    b[x] = Math.cos(f * k);
+  // Match grains by angle around the title and distance along the same ray.
+  // Equal probability samples in each mode move together, without row seams.
+  const rays = 1024, steps = 192;
+  const turn = (2 * Math.PI) / rays;
+  const angles = new Float64Array(rays + 1);
+  const radii = new Float32Array(rays * (steps + 1));
+  const limit = (theta: number) =>
+    Math.min(w / Math.abs(Math.cos(theta)), h / Math.abs(Math.sin(theta))) / (2 * half);
+  // The title scales with the short edge, but the download keeps a tap-sized footprint.
+  const tx = wide ? Math.max(0.76, 350 / h) : 0.91;
+  const ty = wide ? 0.35 + 94 / h : Math.max(0.5, 0.37 + 108 / w);
+  const padding = Math.max(18, 0.03 * w);
+  const topY = Math.max(30, h * 0.0165 + 23);
+  function corner(distance: number, width: number, edge: number) {
+    const u = (distance - padding - width / 2) / (width / 2 + 29);
+    const v = (edge - topY) / 36;
+    return clamp((u * u + v * v - 0.86) * 0.85);
   }
-  let sum = 0;
-  for (let j = 0; j < ny; j++) {
-    const py = ((j + 0.5) * h) / ny;
-    const y = (h / 2 - py) / half;
-    const fm = Math.cos(y * factor * m),
-      fk = Math.cos(y * factor * k);
-    const edge = Math.min(py, h - py);
-    for (let i = 0; i < nx; i++) {
-      const px = ((i + 0.5) * w) / nx;
-      const x = (px - w / 2) / half;
-      const amplitude = Math.abs(a[i] * fk + sign * b[i] * fm);
+  for (let i = 0; i < rays; i++) {
+    const theta = (i + 0.5) * turn;
+    const dx = Math.cos(theta), dy = Math.sin(theta);
+    const step = limit(theta) / steps;
+    const offset = i * (steps + 1);
+    let sum = 0;
+    for (let j = 0; j < steps; j++) {
+      const radius = (j + 0.5) * step;
+      const x = radius * dx, y = radius * dy;
+      const px = w / 2 + x * half;
+      const edge = h / 2 - Math.abs(y) * half;
+      const amplitude = Math.cos(x * factor * m) * Math.cos(y * factor * k)
+        + sign * Math.cos(x * factor * k) * Math.cos(y * factor * m);
       const r2 = (x / tx) ** 2 + (y / ty) ** 2;
       const title = clamp((r2 - 0.78) * 2.55);
-      const padding = Math.max(18, 0.03 * w);
-      const top = py < h / 2;
-      // Protect each control independently, including the centered demo link.
-      const left = top ? 64 : 95;
-      const right = top ? 104 : w <= 500 ? 110 : 180;
-      const corner = (distance: number, width: number) => {
-        if (!width) return 1;
-        const u = (distance - padding - width / 2) / (width / 2 + 29);
-        const v = (edge - Math.max(30, h * 0.0165 + 23)) / 36;
-        return clamp((u * u + v * v - 0.86) * 0.85);
-      };
-      const center = top || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110);
-      const clear = Math.min(corner(px, left), corner(w - px, right), center);
-      // A fine ridge at each node, a softer shoulder, and a few loose grains.
+      const left = corner(px, y > 0 ? 64 : 95, edge);
+      const right = corner(w - px, y > 0 ? 104 : w <= 500 ? 139 : 175, edge);
+      const center = y > 0 || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110, edge);
       const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.085 / (1 + 25 * amplitude * amplitude);
-      sum += (0.0038 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2)) * title * title * clear;
-      cdf[j * nx + i] = sum;
+      const density = 0.0038 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2);
+      // The outer rings span more area than the inner rings.
+      sum += radius * density * title * title * Math.min(left, right, center);
+      radii[offset + j + 1] = sum;
     }
+    angles[i + 1] = angles[i] + sum * step;
   }
+
   const out = new Float32Array(n * 3);
   let seed = 7421;
   function random() {
     return (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   }
-  let cell = 0;
+  let ray = 0;
   for (let i = 0; i < n; i++) {
-    const sample = (sum * (i + random())) / n;
-    while (cell < cdf.length - 1 && cdf[cell] < sample) cell++;
-    out[3 * i] = ((((cell % nx) + random()) / nx - 0.5) * w) / half;
-    out[3 * i + 1] = ((0.5 - (Math.floor(cell / nx) + random()) / ny) * h) / half;
+    const angleSample = (angles[rays] * (i + random())) / n;
+    while (ray < rays - 1 && angles[ray + 1] <= angleSample) ray++;
+    const theta = (ray + (angleSample - angles[ray]) / (angles[ray + 1] - angles[ray])) * turn;
+    const offset = ray * (steps + 1);
+    const radialSample = random() * radii[offset + steps];
+    let lo = offset, hi = offset + steps;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (radii[mid] <= radialSample) lo = mid;
+      else hi = mid;
+    }
+    const fraction = (radialSample - radii[lo]) / (radii[hi] - radii[lo]);
+    const radius = ((lo - offset + fraction) * limit(theta)) / steps;
+    out[3 * i] = radius * Math.cos(theta);
+    out[3 * i + 1] = radius * Math.sin(theta);
     out[3 * i + 2] = random();
   }
-  // Keep movement local between patterns. Sorted strata across the plate
-  // match left-to-left and right-to-right instead of sweeping across the text.
-  const sorted = new Float32Array(n * 3);
-  const bins = new Uint32Array(256);
-  const column = (i: number) => Math.min(255, Math.floor((0.5 + (out[3 * i] * half) / w) * 256));
-  for (let start = 0; start < n; start += 5000) {
-    const end = Math.min(start + 5000, n);
-    bins.fill(0);
-    for (let i = start; i < end; i++) bins[column(i)]++;
-    let offset = start;
-    for (let i = 0; i < bins.length; i++) {
-      const size = bins[i];
-      bins[i] = offset;
-      offset += size;
-    }
-    for (let i = start; i < end; i++) {
-      const dst = 3 * bins[column(i)]++;
-      sorted[dst] = out[3 * i];
-      sorted[dst + 1] = out[3 * i + 1];
-      // Keep each grain's size and scattering direction fixed across modes.
-      sorted[dst + 2] = out[dst + 2];
-    }
-  }
-  return sorted;
+  return out;
 }
 
 const vertexShader = `
-attribute vec3 target;
+attribute vec3 second, third, fourth;
+uniform vec4 blend;
+uniform float clock;
 uniform vec2 extent;
-uniform float phase, diameter, spread, gutter, travel, beat;
+uniform float diameter, spread, gutter, travel, beat;
 uniform vec3 trail[8], strokes[8];
 uniform vec3 ripple;
 varying float tone;
@@ -130,10 +121,11 @@ varying float opacity;
 void main() {
   float r = position.z;
   float s = fract(r * 113.7);
-  float f = smoothstep(0., 1., (phase - .17*r) * 1.23);
-  vec2 p = f >= 1. ? target.xy : mix(position.xy, target.xy, f);
+  // A grain keeps its identity through the whole cycle, even when interrupted.
+  vec2 p = position.xy*blend.x + second.xy*blend.y + third.xy*blend.z + fourth.xy*blend.w;
   vec2 dir = vec2(sin(53.*r),cos(53.*r));
-  p += dir*(.016 + .21*s)*sin(f*3.14159);
+  p += .036 * sin(5.*p.yx) * sin(clock*vec2(.94,-.71));
+  p += .006 * dir * sin(clock*1.7) * cos(7.*p.x+4.*p.y+3.*s);
 
   // Part the same plate to make a reading column. Crop the far side
   // of each fold instead of squeezing every grain into a narrow margin.
@@ -159,7 +151,7 @@ void main() {
 
   // The closest point on each recent stroke pushes grains along its entire
   // length, even when the browser delivers two far-apart pointer samples.
-  float impulse = 0.;
+  float impulse = 0., total = 0.;
   vec2 normal = vec2(0.), sweep = vec2(0.);
   for(int i=0; i<8; i++){
     if (trail[i].z <= 0.) continue;
@@ -169,13 +161,15 @@ void main() {
     d -= delta*along;
     float q = dot(d,d);
     float force = trail[i].z * max(0.,1.-q*7.6);
-    if(force > impulse) {
-      impulse=force;
-      normal=d*inversesqrt(q+.00004);
-      sweep=-delta*inversesqrt(dot(delta,delta)+.012);
-    }
+    if (force <= 0.) continue;
+    // Blend overlapping strokes so a change of direction doesn't flip the normal.
+    float weight = force*force*force*force;
+    impulse = max(impulse, force);
+    total += weight;
+    normal += weight*d*inversesqrt(q+.0012);
+    sweep -= weight*delta*inversesqrt(dot(delta,delta)+.012);
   }
-  vec2 push = normal*(.14+.095*s) + .034*dir + sweep*(.085+.04*r);
+  vec2 push = (normal*(.14+.095*s) + sweep*(.085+.04*r))/max(total,.00001) + .021*dir;
   // Side strokes slide along the margin, leaving room for the reading column.
   push.x *= mix(1.,min(1.,gutter*1.35),spread);
   push.y *= 1.+.35*spread;
@@ -194,29 +188,29 @@ void main() {
   float allowed = min(extent.x, gutter*(.87+bend*.34) + .009);
   float reveal = smoothstep(0., min(.235,allowed*.55), abs(p.x)-extent.x+allowed);
   gl_Position=vec4(p/extent,0.,1.);
-  gl_PointSize=max(1., (.86 + 2.22*s*fract(91.*r))*diameter*(1.-.14*spread));
-  tone = clamp(.48 + .23*sin(p.x*2.+1.) + .20*cos(p.y*2.4-p.x) + (r-.5)*.44,0.,1.);
+  gl_PointSize=max(1., (2.55 + 1.13*s)*diameter*(1.-.14*spread));
+  tone = clamp(.48 + .23*sin(p.x*2.+1.) + .20*cos(p.y*2.4-p.x) + (r-.5)*.18,0.,1.);
   opacity=mix(1.,reveal,smoothstep(.7,1.,spread));
 }`;
 
-// Quantize ink coverage and colour against the same 4×4 Bayer threshold.
+// Accumulate soft, overlapping grains on the fixed Bayer grid in one pass.
 // Empty space, text and controls never pass through the particle shader.
 const fragmentShader = `
 uniform float cell;
+uniform vec3 lowInk, highInk;
 varying float tone;
 varying float opacity;
-const mat4 screen4 = mat4(${bayer.map((v) => v + ".").join(",")});
+const mat4 screen4 = mat4(${weights.map((v) => v.toFixed(6)).join(",")});
 void main() {
   vec2 d = gl_PointCoord - .5;
   float r = dot(d,d);
   if (r > .25) discard;
   ivec2 at = ivec2(gl_FragCoord.xy / cell) & ivec2(3);
-  float rank = (screen4[at.y][at.x]+.5)/16.;
-  float coverage = opacity * (.63+.24*tone) * (1.-smoothstep(.02,.25,r));
-  if (coverage < rank) discard;
-  float level = floor(2.*tone + rank);
-  vec3 ink = level < 1. ? vec3(1.,.65,.27) : level < 2. ? vec3(1.,.81,.44) : vec3(1.,.94,.82);
-  gl_FragColor = vec4(ink,1.);
+  float weight = screen4[at.y][at.x];
+  float falloff = 1. - 4.*r;
+  float coverage = min(1., weight*opacity*falloff*falloff);
+  vec3 ink = mix(lowInk, highInk, tone);
+  gl_FragColor = vec4(ink,coverage);
 }`;
 
 export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void) {
@@ -226,19 +220,29 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
   const renderer = gl && new WebGLRenderer({ canvas, context: gl, alpha: false, antialias: false });
   const fallback = gl ? null : canvas.getContext("2d");
   canvas.dataset.motion = renderer ? "webgl" : "2d";
-  renderer?.setClearColor(blue);
+  // WebGL and Canvas 2D use the same sRGB hex values as the page.
+  const style = getComputedStyle(canvas);
+  const swatch = (name: string) => new Color(style.getPropertyValue(name).trim());
+  const ground = swatch("--ground").getHex();
+  const low = swatch("--grain-low").convertLinearToSRGB();
+  const high = swatch("--grain-high").convertLinearToSRGB();
+  renderer?.setClearColor(ground);
 
   const trail = Array.from({ length: 8 }, () => new Vector3());
   const strokes = Array.from({ length: trail.length }, () => new Vector3());
   const touched = new Float64Array(trail.length).fill(-Infinity);
+  const blend = new Float32Array([1, 0, 0, 0]);
   const uniforms = {
     extent: { value: new Vector2() },
     trail: { value: trail },
     strokes: { value: strokes },
     ripple: { value: new Vector3(0, 0, 1) },
-    phase: { value: 1 },
+    blend: { value: blend },
+    clock: { value: 0 },
     diameter: { value: 1 },
     cell: { value: 1 },
+    lowInk: { value: low },
+    highInk: { value: high },
     travel: { value: 0 },
     spread: { value: 0 },
     gutter: { value: 0 },
@@ -265,39 +269,70 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     n = 0,
     frame = 0,
     resizing = 0;
-  let switchAt = -Infinity,
-    rippleAt = -Infinity,
+  let rippleAt = -Infinity,
     wordAt = -Infinity;
   let movedAt = -Infinity;
   let tail = 0,
     hovering = false;
-  let destination: Float32Array = new Float32Array(0);
-  const cache = new Map<number, Float32Array>();
-  const duration = 1000;
+  let patterns: Float32Array[] = [];
+  let playing = true;
+  let manual = false;
+  let next = 1;
+  let elapsed = 0;
+  let previous = 0;
+  const start = blend.slice();
+
+  function transition(index: number, byHand: boolean) {
+    // Restart from the displayed mix, including after a second click mid-morph.
+    start.set(blend);
+    elapsed = 0;
+    next = index;
+    manual = byHand;
+  }
+
+  function advance(delta: number) {
+    elapsed += delta;
+    const time = clamp(elapsed / (manual ? 1100 : 6800));
+    const f = time * time * (3 - 2 * time);
+    for (let i = 0; i < patternCount; i++) blend[i] = start[i] * (1 - f);
+    blend[next] += f;
+    if (time === 1) {
+      if (!manual) {
+        mode = next;
+        select(mode);
+      }
+      transition((mode + 1) % patternCount, false);
+    }
+  }
 
   // Reuse one image and blit once per frame. Thousands of individual fillRect
   // calls and fill style changes make the software path slow during a swipe.
   let image: ImageData | undefined;
   let pixels: Uint32Array | undefined;
-  const background = pixel(blue);
+  const background = pixel(ground);
   function drawFlat() {
     if (!fallback || !image || !pixels) return;
-    const data = destination,
-      spread = uniforms.spread.value;
+    const [a, b, c, d] = patterns;
+    const spread = uniforms.spread.value;
+    const swayX = 0.036 * Math.sin(uniforms.clock.value * 0.94);
+    const swayY = 0.036 * Math.sin(uniforms.clock.value * -0.71);
     pixels.fill(background);
     const width = image.width,
       height = image.height;
-    const d = width / w;
-    const cell = uniforms.cell.value;
+    const rgba = image.data;
+    const diameter = uniforms.diameter.value * (1 - 0.14 * spread);
     const border = uniforms.gutter.value * half;
     const finger = trail[tail];
     const sx = strokes[tail].x * strokes[tail].z,
       sy = strokes[tail].y * strokes[tail].z;
     const lengthSquared = Math.max(0.00001, sx * sx + sy * sy);
-    for (let i = 0; i < data.length; i += 3) {
-      let x = data[i],
-        y = data[i + 1];
-      const r = data[i + 2];
+    for (let i = 0; i < a.length; i += 3) {
+      const j = i + 1;
+      let x = a[i] * blend[0] + b[i] * blend[1] + c[i] * blend[2] + d[i] * blend[3];
+      let y = a[j] * blend[0] + b[j] * blend[1] + c[j] * blend[2] + d[j] * blend[3];
+      const r = a[i + 2];
+      x += swayX * Math.sin(5 * y);
+      y += swayY * Math.sin(5 * x);
       y += (h / half) * Math.min(0.5, uniforms.travel.value) * (1 - spread);
       const margin =
         border * (0.78 + 0.15 * Math.sin(4 * y)) - (Math.abs(x) - Math.min(0.76, (w * 0.36) / half)) * half * 0.76;
@@ -308,21 +343,31 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
         const dx = x - finger.x - sx * along,
           dy = y - finger.y - sy * along;
         const q = dx * dx + dy * dy;
-        const force = (Math.max(0, 1 - q * 8) ** 2 * finger.z * (0.14 + 0.09 * r)) / Math.sqrt(q + 0.00004);
+        const force = (Math.max(0, 1 - q * 8) ** 2 * finger.z * (0.14 + 0.09 * r)) / Math.sqrt(q + 0.0012);
         x += dx * force * (spread === 1 ? Math.min(1, (border / half) * 1.35) : 1);
         y += dy * force;
       }
       if (spread === 1 && Math.abs(x) * half < w * 0.5 - border) continue;
-      const px = Math.floor((w / 2 + x * half) * d);
-      const py = Math.floor((h / 2 - y * half) * d);
-      if (px < 0 || py < 0 || px >= width || py >= height) continue;
-      const intensity = clamp(0.48 + 0.23 * Math.sin(x * 2 + 1) + 0.2 * Math.cos(y * 2.4 - x) + (r - 0.5) * 0.44);
-      const size = Math.max(1, Math.round(d * (1.1 + 2.35 * r)));
-      for (let row = py; row < Math.min(height, py + size); row++) {
-        const band = (Math.floor((height - 1 - row) / cell) & 3) * 4;
-        for (let col = px; col < Math.min(width, px + size); col++) {
-          const rank = (bayer[band + (Math.floor(col / cell) & 3)] + 0.5) / 16;
-          if (rank < 0.49 + r * 0.35) pixels[row * width + col] = pigment[Math.floor(2 * intensity + rank)];
+      const px = (0.5 + (x * half) / w) * width;
+      const py = (0.5 - (y * half) / h) * height;
+      const radius = diameter * (1.275 + 0.565 * r);
+      if (px < -radius || py < -radius || px > width + radius || py > height + radius) continue;
+      const tone = clamp(0.48 + 0.23 * Math.sin(x * 2 + 1) + 0.2 * Math.cos(y * 2.4 - x) + (r - 0.5) * 0.18);
+      const red = 255 * (low.r + (high.r - low.r) * tone);
+      const green = 255 * (low.g + (high.g - low.g) * tone);
+      const blue = 255 * (low.b + (high.b - low.b) * tone);
+      for (let row = Math.max(0, Math.floor(py - radius)); row < Math.min(height, py + radius); row++) {
+        const band = ((height - 1 - row) & 3) * 4;
+        const dy = (row + 0.5 - py) / radius;
+        for (let col = Math.max(0, Math.floor(px - radius)); col < Math.min(width, px + radius); col++) {
+          const dx = (col + 0.5 - px) / radius;
+          const falloff = 1 - dx * dx - dy * dy;
+          if (falloff <= 0) continue;
+          const alpha = Math.min(1, weights[band + (col & 3)] * falloff * falloff);
+          const k = (row * width + col) * 4;
+          rgba[k] += (red - rgba[k]) * alpha;
+          rgba[k + 1] += (green - rgba[k + 1]) * alpha;
+          rgba[k + 2] += (blue - rgba[k + 2]) * alpha;
         }
       }
     }
@@ -341,7 +386,12 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     const t = clamp(travel / 0.68);
     uniforms.spread.value = still ? Number(travel > 0.42) : t * t * (3 - 2 * t);
     uniforms.travel.value = still ? 0 : travel;
-    uniforms.phase.value = still || !renderer ? 1 : clamp((now - switchAt) / duration);
+    // Time only advances on screen. A hidden tab cannot skip across patterns.
+    const cycle = !still && playing && travel < 0.68;
+    const delta = Math.min(90, Math.max(0, now - previous));
+    previous = now;
+    if (cycle) uniforms.clock.value += delta / 1000;
+    if (cycle || manual) advance(delta);
     uniforms.ripple.value.z = still || !renderer ? 1 : clamp((now - rippleAt) / 700);
     const pulse = still || !renderer ? 1 : clamp((now - wordAt) / 440);
     uniforms.beat.value = Math.sin(pulse * Math.PI) * (1 - pulse);
@@ -349,44 +399,38 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     for (let i = 0; i < trail.length; i++) {
       const held = i === tail && hovering;
       const age = now - touched[i];
-      const t = clamp((age - 40) / 720);
+      const t = clamp((age - 20) / 820);
       const fade = 1 - t * t * (3 - 2 * t);
       trail[i].z = still ? 0 : held ? 1 : fade;
-      strokes[i].z = still ? 0 : clamp(1 - (now - (held ? movedAt : touched[i])) / 430);
+      const shrink = clamp((now - (held ? movedAt : touched[i])) / 520);
+      strokes[i].z = still ? 0 : 1 - shrink * shrink * (3 - 2 * shrink);
       if ((!held && trail[i].z > 0) || (held && strokes[i].z > 0)) active = true;
     }
     if (renderer) renderer.render(scene, camera);
     else drawFlat();
-    if (active || pulse < 1 || uniforms.phase.value < 1 || uniforms.ripple.value.z < 1) schedule();
+    if (cycle || manual || active || pulse < 1 || uniforms.ripple.value.z < 1) schedule();
   }
 
-  function display(animate: boolean) {
-    const start = destination;
-    const values = cache.get(mode) ?? pattern(w, h, n, mode);
-    cache.set(mode, values);
-    destination = values;
-    if (renderer) {
-      // Keep the buffers on the GPU. Only pattern changes upload new positions.
-      const geometry = points.geometry;
-      if (geometry.getAttribute("position")) {
-        const from = geometry.getAttribute("position"),
-          to = geometry.getAttribute("target");
-        from.array.set(start);
-        to.array.set(values);
-        from.needsUpdate = to.needsUpdate = true;
-      } else {
-        geometry.setAttribute("position", new BufferAttribute(values.slice(), 3));
-        geometry.setAttribute("target", new BufferAttribute(values.slice(), 3));
-      }
-    }
-    switchAt = animate ? performance.now() : -Infinity;
-    schedule();
+  function settle() {
+    blend.fill(0);
+    blend[mode] = 1;
+    uniforms.clock.value = 0;
+    transition((mode + 1) % patternCount, false);
+    cancel();
   }
 
   function change(step: number) {
     mode = (mode + step + patternCount) % patternCount;
     select(mode);
-    display(true);
+    if (reduced.matches) return settle();
+    transition(mode, true);
+    schedule();
+  }
+
+  function play(value: boolean) {
+    playing = value;
+    previous = performance.now();
+    schedule();
   }
 
   function resize() {
@@ -398,7 +442,9 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     if (w === width && h === height) return schedule();
     w = width;
     h = height;
-    const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2800000 / (w * h)));
+    const cell = w < 600 ? 2.2 : 3.2;
+    // Software draws one sample per dither cell, regardless of pixel density.
+    const ratio = renderer ? Math.min(devicePixelRatio || 1, 2, Math.sqrt(2800000 / (w * h))) : 1 / cell;
     const widthPx = Math.round(w * ratio),
       heightPx = Math.round(h * ratio);
     if (renderer) renderer.setSize(widthPx, heightPx, false);
@@ -409,13 +455,16 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
       pixels = new Uint32Array(image.data.buffer);
     }
     n = Math.min(renderer ? 202000 : 32000, Math.max(26000, Math.round(w * h * (w > h ? 0.153 : 0.26))));
-    uniforms.cell.value = Math.max(1, Math.round(ratio * (w < 600 ? 1.35 : 1.85)));
+    uniforms.cell.value = Math.max(1, Math.round(ratio * cell));
     uniforms.extent.value.set(w / (2 * half), h / (2 * half));
     uniforms.diameter.value = ratio * Math.sqrt((w * h) / n) * 0.84;
-    cache.clear();
+    patterns = modes.map((_, index) => pattern(w, h, n, index));
     points.geometry.dispose();
     points.geometry = new BufferGeometry();
-    display(false);
+    if (renderer) {
+      patterns.forEach((data, index) => points.geometry.setAttribute(attributes[index], new BufferAttribute(data, 3)));
+    }
+    schedule();
   }
 
   let tap: PointerEvent | undefined;
@@ -506,12 +555,13 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
   window.addEventListener("svara:word", word, options);
   document.documentElement.addEventListener("pointerleave", cancel, options);
   canvas.addEventListener("webglcontextrestored", schedule, options);
-  reduced.addEventListener("change", cancel, options);
+  reduced.addEventListener("change", settle, options);
   document.addEventListener("visibilitychange", cancel, options);
   resize();
   observe.observe(canvas);
   return {
     change,
+    play,
     dispose() {
       events.abort();
       clearTimeout(resizing);
@@ -520,7 +570,7 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
       points.geometry.dispose();
       material.dispose();
       renderer?.dispose();
-      cache.clear();
+      patterns = [];
     },
   };
 }
