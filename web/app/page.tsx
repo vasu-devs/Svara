@@ -8,14 +8,10 @@ const RELEASES = `${GITHUB}/releases/download`;
 const LINUX = "0.9.0";
 const WINDOWS = "0.7.0";
 
-const INSTALL = [
-  `curl -L ${RELEASES}/v${LINUX}-linux/Svara-${LINUX}-linux.tar.gz | tar xz`,
-  `cd svara-${LINUX}-linux`,
-  "./run.sh",
-];
+const ARCHIVE = `${RELEASES}/v${LINUX}-linux/Svara-${LINUX}-linux.tar.gz`;
 
 const FACTS = [
-  ["Cleans up as you go", "Ums, uhs and false starts are left out. Punctuation is put in."],
+  ["Cleans up as you go", "Svara can drop filler words, correct false starts and add punctuation."],
   ["Stays on your computer", "Your voice is never uploaded. Once the speech model is downloaded, it works offline."],
   ["Free and open source", "No account and no subscription. Read the code, change it, share it."],
 ];
@@ -38,7 +34,7 @@ export default function Page() {
           <a href="#linux">Get it for Linux</a>
           <a href={`${RELEASES}/v${WINDOWS}/Svara-${WINDOWS}.exe`}>Windows</a>
         </div>
-        <p className="note">Linux needs Hyprland. Windows still runs the older engine, without live corrections.</p>
+        <p className="note">The Linux preview needs Hyprland. Windows uses the older engine, without live corrections.</p>
 
         <Demo />
 
@@ -57,18 +53,16 @@ export default function Page() {
             You need Hyprland, wl-clipboard, PortAudio, uv, Python 3.13 and Node.js 22.15 or newer. The first run
             downloads the speech model. It all takes about 1.5&nbsp;GB.
           </p>
+          <p>
+            <a href={ARCHIVE}>Download Svara for Linux</a>, extract the archive and open a terminal in the extracted
+            folder. Then run
+          </p>
           <div className="code">
-            <pre>
-              <code>
-                {INSTALL.map((line) => (
-                  <span key={line}>{line}</span>
-                ))}
-              </code>
-            </pre>
-            <CopyButton text={INSTALL.join("\n")} />
+            <pre><code>./run.sh</code></pre>
+            <CopyButton text="./run.sh" />
           </div>
           <p>
-            Then hold the Copilot key while you talk, or double-tap it to go hands-free. The{" "}
+            Hold the Copilot key while you talk, or double-tap it to go hands-free. The{" "}
             <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a> shows how to pick another key and start Svara when
             you log in.
           </p>

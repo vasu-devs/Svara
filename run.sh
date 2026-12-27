@@ -11,7 +11,9 @@ if [ ! -f "$engine" ] || [ -n "$(find engine/src engine/vendor engine/build.mjs 
   echo "Building the speech engine (once)…" >&2
   # The CUDA files npm would fetch are not used: speech runs on Vulkan or the CPU.
   (cd engine && export ONNXRUNTIME_NODE_INSTALL=skip &&
-    npm ci --include=dev --no-fund --no-audit --loglevel=error && npm run --silent build && npm prune --omit=dev --silent) >&2 || exit 1
+    npm ci --include=dev --no-fund --no-audit --loglevel=error && npm run --silent build && npm prune --omit=dev --no-save --silent) >&2 || exit 1
+  # npm can refresh the lockfile timestamp during pruning. A second launch must work offline.
+  touch "$engine" || exit 1
 fi
 
 [ "$1" = "--onboard" ] && exec sh -c 'echo onboard > "$XDG_RUNTIME_DIR/svara-hotkey.fifo"'   # toggle the voice session in the running Svara
