@@ -634,8 +634,8 @@ Two things worth knowing here:
 ## The website
 
 The marketing site lives in [`web/`](web/) — a **Next.js 16 + React 19** app with
-a live recreation of Svara's flowing-strings pill running the same visualizer
-math as the desktop app. It deploys to **Vercel** (set the root directory to
+one plain page: what Svara does, a replay of the Linux engine correcting a
+sentence, and how to install it. It deploys to **Vercel** (set the root directory to
 `web/`) and is mirrored to **GitHub Pages** at
 https://vasu-devs.github.io/Svara/ via the
 [`Deploy site to GitHub Pages`](.github/workflows/deploy.yml) Actions workflow,

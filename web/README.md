@@ -1,39 +1,40 @@
 # Svara web (Next.js)
 
-The interactive landing site for Svara. Next.js 16 (App Router) + React 19,
-with CSS transitions and a shared canvas animation engine. Requires Node.js 20.9+.
+One plain page: what Svara does, one sentence being corrected, how to install
+it. Next.js 16 (App Router) + React 19. Requires Node.js 20.9+.
 
-Highlights:
-- A bounded draggable hero pill and cursor-reactive ribbons
-- Three scripted dictation examples with playback, pause, replay, and progress
-- Eight canvas visualizers, suspended when offscreen or the tab is hidden
-- **Tap-to-recolor** theming that morphs the whole page accent
-- Reduced-motion support, keyboard focus styles, and a mobile-friendly layout
+- `app/page.tsx` holds all the copy, the install commands and the two release
+  versions. **Change `LINUX` or `WINDOWS` there when a new build is out**, and
+  only after its file is on the GitHub release the link names.
+- `components/Demo.tsx` replays what the Linux engine really wrote for one
+  recorded sentence, with its real timings. Re-record it if the engine changes;
+  don't invent the steps.
+- `app/globals.css` has the colours, light and dark, at the top. Geist for the
+  text, Geist Mono for the commands.
+- `public/og.png` is the preview shown when the link is shared.
+
+The page shows no counters. `lib/stats.ts` and `app/api/visits` still exist
+(see `ANALYTICS.md`), but nothing calls them.
 
 ## Develop
 
 ```bash
 npm ci
-npm run dev      # http://localhost:3000
-npm run build    # production build
-npm run start    # serve the production build
-npm run typecheck # TypeScript validation (also exposed as the lint alias)
+npm run dev       # http://localhost:3000
+npm run build     # production build
+npm run start     # serve the production build
+npm run typecheck
 ```
 
-## Deploy to Vercel
+## Deploy
 
-1. Push this repo to GitHub (already at github.com/vasu-devs/Svara).
-2. In Vercel, "Add New Project" and import the repo.
-3. **Set the Root Directory to `web`** (this app lives in a subfolder).
-4. Framework preset auto-detects Next.js. Click Deploy.
+A push to `main` that reaches GitHub publishes the page twice:
 
-Optional: set `NEXT_PUBLIC_SITE_URL` to your Vercel domain so Open Graph image
-URLs resolve absolutely.
+- **GitHub Pages**, through `.github/workflows/deploy.yml`, which builds with
+  `GH_PAGES=1` and publishes `web/out` under `/Svara`.
+- **Vercel**, if a project there is connected with its root directory set to
+  `web`. Set `NEXT_PUBLIC_SITE_URL` to that domain so shared links show the
+  right preview image.
 
-For GitHub Pages, build with `GH_PAGES=1` (PowerShell:
-`$env:GH_PAGES='1'; npm run build`). This exports the same site to `out/` under
-the `/Svara` base path. Server-only visitor counting is excluded and never
-requested by that build. The GitHub Actions deployment publishes `web/out`.
-
-Google Fonts are downloaded at build time and served from the app afterwards.
-An initial production build needs network access to Google's font service.
+Google Fonts are downloaded at build time and served from the site afterwards,
+so the first build needs network access.
