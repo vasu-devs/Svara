@@ -99,8 +99,8 @@ export default function Page() {
         <section id="linux" className="guide">
           <h2>Linux</h2>
           <p>
-            Download the AppImage, allow it to run as a program, then open it. Or run these commands in your
-            download folder.
+            The AppImage requires glibc 2.38 or newer and ALSA. Allow the file to run as a program and open it,
+            or run these commands in your download folder.
           </p>
           <div className="code">
             <pre>

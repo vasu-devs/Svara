@@ -1,6 +1,6 @@
 # Building Svara for Linux
 
-See [Linux installation](../../LINUX.md) to use the packaged app. This build is for modern glibc Linux on x86-64. It targets Hyprland for global dictation and X11 or XWayland for windowed recording. It uses the host’s ALSA libraries, display server and graphics drivers.
+See [Linux installation](../../LINUX.md) to use the packaged app. The released x86-64 build requires glibc 2.38 or newer. The minimum can change with the toolchain used to compile PortAudio and wl-clipboard. It targets Hyprland for global dictation and X11 or XWayland for windowed recording. It uses the host’s ALSA libraries, display server and graphics drivers.
 
 From the repository root, run
 
@@ -16,8 +16,8 @@ After verifying the packaged CPU decoder against the T3 reference transcripts, t
 
 ## Proven on a real run
 
-Both the mounted AppImage and the extracted runtime streamed words before finalization and reproduced all three [reference transcripts](../t3-reference.json) exactly. The native mount ran from a path containing spaces without Python, Node or uv on the system search path. The window’s recording loop produced the same three transcripts using the public WAVs as simulated microphone input. These checks target speech recognition and leave system input alone.
+Both the mounted AppImage and the extracted runtime streamed words before finalization and reproduced all three [reference transcripts](../t3-reference.json) exactly. The native mount ran from a path containing spaces without Python, Node or uv on the system search path. The public download fetched its models in an empty user profile on CachyOS. The same AppImage then matched all three clips with that cache in a network-disabled Ubuntu 24.04 container. The window’s recording loop produced the same three transcripts using the public WAVs as simulated microphone input. These checks target speech recognition and leave system input alone.
 
 ## Not proven
 
-The recording loop test does not exercise physical microphone capture, a graphical display, system clipboard ownership or global keystrokes. Distribution coverage is limited to the Linux x86-64 build host. This package does not provide global shortcuts on non-Hyprland desktops.
+The recording loop test does not exercise physical microphone capture, a graphical display, system clipboard ownership or global keystrokes. Only CachyOS and the Ubuntu 24.04 container have been checked. The container test covers offline transcription without a physical sound device. This package does not provide global shortcuts on non-Hyprland desktops.
