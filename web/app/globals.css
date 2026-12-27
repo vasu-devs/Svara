@@ -159,3 +159,25 @@ footer > a { padding: 12px 0; white-space: nowrap; }
   .code code { font-size: clamp(10px, 3.6vw, 12px); }
   .copy { color: var(--gold); }
 }
+
+.download-nav, .linux-installers {
+  display: flex;
+  align-items: center;
+  gap: clamp(24px, 2.5vw, 42px);
+}
+.download-nav .all-platforms { color: var(--muted); }
+.linux-installers {
+  flex-wrap: wrap;
+  column-gap: 1.3em;
+  row-gap: 0;
+  margin-top: -.6em;
+  font-size: clamp(15px, 1.2vw, 18px);
+}
+.linux-installers span { color: var(--muted); }
+.linux-installers a { display: inline-flex; align-items: center; min-height: 44px; }
+.guide details { margin-top: 1.1em; }
+.guide summary { cursor: pointer; padding-block: .4em; }
+.guide summary:hover { color: var(--gold); }
+@media (max-width: 660px) {
+  .linux-installers span { width: 100%; margin-bottom: .3em; }
+}

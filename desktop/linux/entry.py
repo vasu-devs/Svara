@@ -59,6 +59,9 @@ def main():
         return run(config)
     from mywhisper.__main__ import main as run_global
     sys.argv[1:] = ["--no-tray", "--config", str(config), *args]
+    if not args and os.environ.get("DISPLAY"):
+        from desktop.prepare import prepare
+        return run_global(prepare_model=prepare)
     return run_global()
 
 

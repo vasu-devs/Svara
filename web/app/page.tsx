@@ -1,15 +1,16 @@
 import { CopyButton } from "@/components/CopyButton";
+import { Download } from "@/components/Download";
 import { Demo } from "@/components/Demo";
 import { Plate } from "./sand/Plate";
 import styles from "./sand/sand.module.css";
 
 const GITHUB = "https://github.com/vasu-devs/Svara";
-const RELEASE = "v0.9.0-desktop";
+const RELEASE = "v0.9.1-desktop";
 const DOWNLOAD = `${GITHUB}/releases/download/${RELEASE}/Svara-`;
 const linuxCommand = "chmod +x Svara-Linux-x64.AppImage\n./Svara-Linux-x64.AppImage";
 const PLATFORMS = [
-  ["Windows", "x64", "Windows-x64.zip", "ZIP"],
-  ["macOS", "Apple silicon", "macOS-arm64.zip", "ZIP"],
+  ["Windows", "x64", "Windows-x64-Setup.exe", "EXE"],
+  ["macOS", "Apple silicon", "macOS-arm64.pkg", "PKG"],
   ["Linux", "x64", "Linux-x64.AppImage", "AppImage"],
 ];
 
@@ -21,9 +22,7 @@ export default function Page() {
           <a href={GITHUB}>
             GitHub <span aria-hidden="true">↗</span>
           </a>
-          <a href="#download">
-            Download <span aria-hidden="true">↓</span>
-          </a>
+          <Download base={DOWNLOAD} />
         </nav>
         <div className={styles.title}>
           <h1>Svara</h1>
@@ -55,7 +54,7 @@ export default function Page() {
 
         <section id="download">
           <h2>Get Svara</h2>
-          <p>Choose your platform. The first launch downloads the English speech model, about 730&nbsp;MB.</p>
+          <p>Choose your installer. The first launch downloads the English speech model, about 730&nbsp;MB.</p>
           <div className="downloads">
             {PLATFORMS.map(([os, arch, file, format]) => (
               <a key={os} href={DOWNLOAD + file} aria-label={`Download Svara for ${os}, ${arch} (${format})`}>
@@ -78,8 +77,14 @@ export default function Page() {
               </a>
             ))}
           </div>
+          <div className="linux-installers">
+            <span>Linux installers</span>
+            <a href={`${DOWNLOAD}Linux-x64.deb`}>Ubuntu / Debian</a>
+            <a href={`${DOWNLOAD}Linux-x64.rpm`}>Fedora</a>
+            <a href={`${DOWNLOAD}Linux-x64.pkg.tar.zst`}>Arch / CachyOS</a>
+          </div>
           <p className="note">
-            Windows is unsigned. Apple hasn’t notarized the Mac build.{" "}
+            Windows and Mac installers are unsigned. The Mac app isn’t notarized.{" "}
             <a href={`${GITHUB}/releases/tag/${RELEASE}`}>Preview notes and checksums</a>
           </p>
         </section>
@@ -87,8 +92,12 @@ export default function Page() {
         <section id="desktop" className="guide">
           <h2>Windows and Mac</h2>
           <p>
-            Extract the entire ZIP. On Windows, open <code>Svara.exe</code>. On Mac, move Svara to Applications,
-            allow Microphone, Accessibility and Input Monitoring, then reopen the app.
+            On Windows, open the EXE and choose <strong>Install</strong>. Svara starts automatically.
+            You can open it again from the Start menu.
+          </p>
+          <p>
+            On an Apple silicon Mac, open the PKG, follow the installer and open Svara from Applications.
+            Allow Microphone, Accessibility and Input Monitoring when prompted, then reopen Svara.
           </p>
           <p>
             Hold <strong>Right Alt</strong> on Windows or <strong>Right Option</strong> on Mac and speak. Release
@@ -99,15 +108,20 @@ export default function Page() {
         <section id="linux" className="guide">
           <h2>Linux</h2>
           <p>
-            The AppImage requires glibc 2.38 or newer and ALSA. Allow the file to run as a program and open it,
-            or run these commands in your download folder.
+            Open the package for your distribution, choose <strong>Install</strong> and launch Svara from
+            your applications menu. The x64 builds need glibc 2.34 or newer and ALSA.
           </p>
-          <div className="code">
-            <pre>
-              <code>{linuxCommand}</code>
-            </pre>
-            <CopyButton text={linuxCommand} />
-          </div>
+          <details>
+            <summary>Using the portable AppImage</summary>
+            <p>Open it with your AppImage manager, or allow it to run as a program in file properties.
+              You can also run these commands in your download folder.</p>
+            <div className="code">
+              <pre>
+                <code>{linuxCommand}</code>
+              </pre>
+              <CopyButton text={linuxCommand} />
+            </div>
+          </details>
           <p>
             On Hyprland with access to <code>/dev/uinput</code>, hold the <strong>Copilot</strong> key or
             double-tap for hands-free typing. On other desktops with X11 or XWayland, press
@@ -115,8 +129,7 @@ export default function Page() {
           </p>
           <p className="note">
             For systems without FUSE or keyboards without a Copilot key, see the{" "}
-            <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a>. The{" "}
-            <a href={`${DOWNLOAD}Linux-x64.tar.gz`}>source archive</a> is also available.
+            <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a>.
           </p>
         </section>
 

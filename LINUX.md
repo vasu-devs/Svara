@@ -1,12 +1,20 @@
 # Svara on Linux
 
-## AppImage for x86-64
+## Install on x86-64
 
-[Download Svara](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.AppImage) · [SHA-256 checksum](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.AppImage.sha256)
+[Ubuntu / Debian](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.deb) · [Fedora](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.rpm) · [Arch / CachyOS](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.pkg.tar.zst) · [AppImage](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.AppImage)
 
-The AppImage includes Python, Node.js, the compiled speech engine, PortAudio and the Wayland clipboard tools. The published build needs x86-64 Linux, glibc 2.38 or newer and ALSA. Run `getconf GNU_LIBC_VERSION` to check your glibc version. The first launch downloads the English model and supporting files, about 730 MB. Later launches can use the cached model offline.
+Quit any older copy first. Open the file for your distribution with its package installer and choose **Install**. Launch **Svara** from your applications menu. These packages place the application in `/opt/svara` and register its launcher and **Record and copy** action. Remove the package through the system package manager. Your settings, models and history stay in your home folder.
 
-Quit an older copy first. In your file manager, allow the downloaded file to run as a program and open it. From your download directory, the equivalent commands are
+The packages are unsigned. If your package manager requires a signature, use the portable AppImage where permitted. [Release checksums](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/SHA256SUMS.txt) cover all six downloads.
+
+## Portable AppImage
+
+[Download Svara](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.AppImage) · [SHA-256 checksum](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.AppImage.sha256)
+
+The AppImage includes Python, Node.js, the compiled speech engine, PortAudio and the Wayland clipboard tools. The published build needs x86-64 Linux, glibc 2.34 or newer and ALSA. Run `getconf GNU_LIBC_VERSION` to check your glibc version. The first launch downloads the English model and supporting files, about 730 MB. Later launches can use the cached model offline.
+
+Open the file with your AppImage manager. Alternatively, in your file manager allow the downloaded file to run as a program and open it. From your download directory, the equivalent commands are
 
 ```sh
 chmod +x Svara-Linux-x64.AppImage

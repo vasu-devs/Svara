@@ -33,6 +33,9 @@ fetch portaudio.tgz https://files.portaudio.com/archives/pa_stable_v190700_20210
     47efbf42c77c19a05d22e627d42873e991ec0c1357219c0d74ce6a2948cb2def
 fetch wl-clipboard.tgz https://github.com/bugaevc/wl-clipboard/archive/refs/tags/v2.2.1.tar.gz \
     6eb8081207fb5581d1d82c4bcd9587205a31a3d47bea3ebeb7f41aa1143783eb
+fetch nfpm.tgz https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz \
+    494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+tar -xzf "$tools/nfpm.tgz" -C "$tools" nfpm
 chmod +x "$tools/appimagetool"
 
 # Only use the standard library from uv's standalone CPython distribution.
@@ -49,7 +52,7 @@ uv pip install --python "$py/bin/python3.12" --target "$site" \
 tar -xzf "$tools/portaudio.tgz" -C "$work/src"
 (
     cd "$work/src/portaudio"
-    ./configure --disable-static --without-jack --without-oss --with-alsa
+    CFLAGS="-O2 -std=gnu11" ./configure --disable-static --without-jack --without-oss --with-alsa
     make -j2 lib/libportaudio.la
     install -m755 lib/.libs/libportaudio.so.2 "$site/"
     cp LICENSE.txt "$pkg/notices/PortAudio-LICENSE"
@@ -71,7 +74,7 @@ tar -xzf "$tools/wl-clipboard.tgz" -C "$work/src"
 
 # The Python live backend resolves engine/ relative to the packaged source.
 git ls-files -z -- mywhisper engine | tar -cf - --null -T - | tar -xf - -C "$pkg"
-cp desktop/launch.py "$pkg/desktop/"
+cp desktop/launch.py desktop/prepare.py "$pkg/desktop/"
 cp desktop/linux/entry.py desktop/linux/window.py desktop/linux/config-linux.yaml "$pkg/"
 cp LICENSE "$pkg/notices/"
 cp engine/NOTICE.md "$pkg/notices/engine-NOTICE.md"
@@ -107,3 +110,4 @@ ARCH=x86_64 "$tools/appimagetool" --appimage-extract-and-run --runtime-file "$to
 "$py/bin/python3.12" desktop/verify.py "$image" --appimage-extract-and-run
 cp "$image" "$root/dist/"
 (cd "$root/dist" && sha256sum Svara-Linux-x64.AppImage | tee Svara-Linux-x64.AppImage.sha256)
+PATH="$tools:$PATH" bash desktop/linux/packages.sh "$app"

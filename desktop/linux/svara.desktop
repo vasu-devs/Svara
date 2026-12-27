@@ -6,3 +6,8 @@ Exec=AppRun
 Icon=svara
 Categories=AudioVideo;Audio;
 Terminal=false
+Actions=Window;
+
+[Desktop Action Window]
+Name=Record and copy
+Exec=AppRun --window

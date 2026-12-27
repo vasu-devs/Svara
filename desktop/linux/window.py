@@ -25,6 +25,8 @@ def run(config_path):
     from mywhisper import config
     from mywhisper.__main__ import _single_instance
     from mywhisper.asr.live import LiveBackend, dictionary_words
+    from desktop.prepare import stored_mb
+    from mywhisper.asr.live import DATA
     import sounddevice as sd
 
     try:
@@ -41,15 +43,15 @@ def run(config_path):
     words = dictionary_words(config.merged_dictionary(cfg))
     root.title("Svara")
     root.minsize(425, 300)
-    root.configure(bg="#172bdb", padx=24, pady=22)
+    root.configure(bg="#172cc0", padx=24, pady=22)
     root.columnconfigure(0, weight=1)
     root.rowconfigure(2, weight=1)
     root.option_add("*Font", "Sans 11")
-    tk.Label(root, text="Svara", font="Sans 25 bold", bg="#172bdb", fg="#fffdf4").grid(
+    tk.Label(root, text="Svara", font="Serif 27", bg="#172cc0", fg="#fffdf4").grid(
         row=0, column=0, sticky="w")
     status = tk.StringVar(value="Loading speech model. First use downloads about 730 MB.")
     tk.Label(root, textvariable=status, anchor="w", justify="left", wraplength=370,
-             bg="#172bdb", fg="#fffdf4").grid(row=1, columnspan=2, sticky="ew", pady=(7, 16))
+             bg="#172cc0", fg="#fffdf4").grid(row=1, columnspan=2, sticky="ew", pady=(7, 16))
     text = tk.Text(root, wrap="word", width=42, height=8, padx=14, pady=13, font="Sans 15",
                    bg="#fffdf4", fg="#131938", relief="flat", highlightthickness=0, undo=True)
     text.grid(row=2, columnspan=2, sticky="nsew", pady=(0, 18))
@@ -57,6 +59,14 @@ def run(config_path):
     stop = threading.Event()
     backend = None
     listening = False
+
+    def progress():
+        if backend is not None or str(action["state"]) != "disabled":
+            return
+        size = stored_mb(DATA / "speech")
+        if size:
+            status.set(f"Preparing English dictation · {size:,} MB on disk")
+        root.after(500, progress)
 
     def load():
         try:
@@ -83,6 +93,7 @@ def run(config_path):
             action.configure(state="disabled")
             status.set("Loading speech model…")
             threading.Thread(target=load, daemon=True).start()
+            root.after(500, progress)
         elif listening:
             stop.set()
             status.set("Finishing…")

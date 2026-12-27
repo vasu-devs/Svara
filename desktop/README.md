@@ -1,35 +1,36 @@
 # Svara desktop preview
 
-The [desktop packages](https://github.com/vasu-devs/Svara/releases/tag/v0.9.0-desktop) use the same local English speech pipeline. Speech recognition, punctuation and spoken repairs come from the [vendored engine](../engine/NOTICE.md). Svara is independent of T3 Tools.
+[Downloads](https://github.com/vasu-devs/Svara/releases/tag/v0.9.1-desktop) · [Linux packaging](linux/README.md) · [Engine credits](../engine/NOTICE.md)
 
-## First launch
+Close any older copy before installing. Open the downloaded file and follow your system’s prompts.
 
-- **Windows x64** — Quit any older copy, extract the entire ZIP and open `Svara.exe`. Keep the adjacent `engine` and `_internal` folders with the executable. The app is unsigned.
-- **macOS on Apple silicon** — Extract the ZIP, move `Svara.app` to Applications and open it. Grant Microphone, Input Monitoring and Accessibility when prompted, then reopen the app. Its ad-hoc signature is checked during packaging. Apple has not notarized this preview.
-- **Linux x64** — [Download the AppImage](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.AppImage), make it executable and open it. Hyprland with writable `/dev/uinput` supports global dictation. On X11 or XWayland, use the recording window to dictate and copy text. The [Linux guide](../LINUX.md) covers permissions, the source archive and running without FUSE.
+| System | Download | Start |
+| --- | --- | --- |
+| Windows x64 | [Windows Setup](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Windows-x64-Setup.exe) | Choose **Install**. Svara opens automatically and is added to the Start menu. |
+| macOS on Apple silicon | [Mac installer](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-macOS-arm64.pkg) | Open Svara from Applications. Grant Microphone, Accessibility and Input Monitoring, then reopen Svara. |
+| Linux x64 | [Ubuntu / Debian](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.deb) · [Fedora](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.rpm) · [Arch / CachyOS](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.pkg.tar.zst) · [AppImage](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.AppImage) | Open the package with your distribution’s installer and launch Svara from the applications menu. The AppImage can also run directly. |
 
-Internet access is needed to download the speech model (about 730 MB) and supporting files. On Windows and Mac, the microphone icon in the tray or menu bar shows the model status. The menu also offers Pause, Copy last dictation and Quit. If the operating system blocks an unfamiliar download, review its provenance and the SHA-256 checksums on the release page.
+Your first launch downloads the English speech model, about 730 MB. The app shows setup progress and lets you retry. The model runs on your computer. Each package includes Python, Node and the speech engine.
 
-## Dictate
+Hold **Right Alt** on Windows, **Right Option** on Mac or **Copilot** on Hyprland while speaking. Release to insert the text. Double-tap for hands-free typing. On other Linux desktops with X11 or XWayland, press **Record**, **Stop** and **Copy text**. Keep the window open until you paste.
 
-In the Linux recording window, press **Record**, **Stop**, then **Copy text**. Keep the window open until you paste.
+Linux requires glibc 2.34 or newer and ALSA. Typing into another app requires Hyprland, `hyprctl` and write access to `/dev/uinput`. The [Linux guide](https://github.com/vasu-devs/Svara/blob/v0.9.1-desktop/LINUX.md) covers alternate keys, AppImage permissions and systems without FUSE.
 
-For global dictation, place the cursor in an empty field. Use **Right Alt** on Windows, **Right Option** on Mac and the **Copilot** key on Hyprland. To use Right Alt on Linux, edit `recording.hotkey` in `config-linux.yaml` before starting.
+The installers are unsigned. The Mac app has an ad-hoc signature and has not been notarized by Apple. System policy may block installation. [SHA-256 checksums](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/SHA256SUMS.txt) cover all downloads.
 
-Hold the key, speak and release to insert a finished sentence. Double-tap to watch the text change while you speak. Tap again to stop. Keep focus in the same field until the final edit lands. Review sensitive details such as names before sending.
+## Local data
 
-Global dictation keeps a short microphone buffer open while running. Quit to close it. The Linux window uses the microphone only while recording. The Windows and Mac builds keep local dictation history with a 24-hour retention setting. Crash recovery can temporarily store audio under `logs`. Models, history and logs live under `%LOCALAPPDATA%\Svara Live` on Windows and `~/Library/Application Support/Svara Live` on Mac. The AppImage stores global dictation history (24 hours by default) and engine files in the XDG data directory. The Linux source archive stores its history in the extracted folder.
+Global dictation keeps a short microphone buffer while running. The Linux window opens the microphone only while recording. Global history defaults to 24 hours. Crash recovery can temporarily keep audio under `logs`. Windows stores its data under `%LOCALAPPDATA%\Svara Live` and Mac under `~/Library/Application Support/Svara Live`. Linux uses the XDG data and configuration directories.
 
-## Verification
+## Building and testing
 
-The [package workflow](../.github/workflows/desktop.yml) builds the Windows and macOS versions. It extracts each ZIP into a fresh directory. The [Linux build](linux/README.md) creates and tests the AppImage. Both run the packaged executable on [three public clips](../bench/corpus) at speaking speed. The check requires a live update before release and an exact final match to [the custom T3 build](t3-reference.json), including punctuation. Both sides use CPU mode to compare like with like. Regular launches use automatic acceleration.
+The [native workflow](../.github/workflows/desktop.yml) creates a per-user Windows setup executable with Inno Setup and a macOS installation package with pkgbuild. Local packaging only builds the installer. Installation tests run on disposable GitHub-hosted runners. Set `SVARA_VERIFY_SETUP=1` for `desktop/verify.py` to exercise model preparation in the setup window before replaying the WAV files. The test does not open the microphone or register a shortcut.
 
-To check a Linux build, run `python3 desktop/verify.py dist/Svara-Linux-x64.AppImage`. On Windows or macOS run `python desktop/verify.py PATH_TO_EXECUTABLE` from a checkout with Python 3.12. On Mac, point to `Svara.app/Contents/MacOS/Svara` inside the bundle. These checks read WAV files, leave the microphone closed and never register a hotkey.
+## Proven on a real run
 
-### Proven on a real run
+- [Windows and macOS packaging jobs](https://github.com/vasu-devs/Svara/actions/runs/52104893609) installed both packages on native runners. They loaded the model through the setup window and streamed all three [T3 reference recordings](https://github.com/vasu-devs/Svara/blob/v0.9.1-desktop/desktop/t3-reference.json) with exact final text. The Windows job checked the Start menu shortcut and uninstallation. The Mac job verified the installed application bundle.
+- The Linux AppImage, the installed DEB and the extracted RPM and Arch payloads matched the same three recordings. The Ubuntu check ran offline with the cached model and tested Record, Stop and Copy text with a simulated microphone and an isolated clipboard.
 
-All three extracted packages matched all three reference transcripts with live updates. See the [native build logs](https://github.com/vasu-devs/Svara/actions/runs/52095977012). On Linux the recorded “Alice, sorry, to Bob” example also ended with “Bob” in all three delivery modes with a simulated microphone and text field.
+## Not proven
 
-### Not proven
-
-These checks do not grant microphone permissions, capture a physical shortcut or send text into a running editor. Real input latency, keyboard layouts and text entry vary across machines. Intel Macs and global input on Linux desktops other than Hyprland are outside this preview.
+Physical microphones, real global shortcuts, input into other apps, end-user security prompts and installation via the RPM or Arch package managers were not tested. Windows and Mac installers were exercised by command line on hosted runners. Intel Macs and global Linux input outside Hyprland are unsupported.

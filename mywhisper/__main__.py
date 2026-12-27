@@ -73,7 +73,7 @@ def _info_box(text: str, title: str = "Svara") -> None:
         pass
 
 
-def main() -> int:
+def main(*, prepare_model=None) -> int:
     # The keyboard hook thread shares the GIL with rendering/transcription —
     # a snappier switch interval keeps system-wide keyboard input responsive.
     sys.setswitchinterval(0.001)
@@ -297,6 +297,10 @@ def main() -> int:
 
     if not _single_instance():
         _splash(close=True)
+        if prepare_model is not None:
+            from desktop.prepare import already_running
+            already_running()
+            return 0
         logging.getLogger(__name__).warning(
             "MyWhisper is already running — this copy will exit. "
             "(Check the tray for the mic icon.)"
@@ -345,7 +349,7 @@ def main() -> int:
     # mystery while the model downloads. Also re-shown to heal a config left
     # by an older build that pinned a big model to the CPU despite an NVIDIA
     # GPU being present (unusably slow — 20-30s per utterance).
-    transcriber = None
+    transcriber = prepare_model(cfg) if prepare_model is not None else None
     setup_completed = False
     from .paths import base_dir
     setup_flag = base_dir() / ".svara_ready"

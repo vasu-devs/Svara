@@ -1,0 +1,44 @@
+name: svara
+arch: amd64
+platform: linux
+version: "@version@"
+release: "1"
+section: sound
+priority: optional
+maintainer: "Svara maintainers <vasu-devs@users.noreply.github.com>"
+homepage: https://svara.siddhvasudev.com
+description: Local English voice typing with live spoken corrections.
+license: AGPL-3.0-or-later
+contents:
+  - src: "./Svara.AppDir/usr"
+    dst: /opt/svara/usr
+    type: tree
+  - src: "./Svara.AppDir/AppRun"
+    dst: /opt/svara/AppRun
+    file_info:
+      mode: 0755
+  - src: "./Svara.AppDir/svara.png"
+    dst: /usr/share/pixmaps/svara.png
+  - src: "./svara.desktop"
+    dst: /usr/share/applications/svara.desktop
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.34)
+      - libasound2t64 | libasound2
+      - libx11-6
+      - libstdc++6
+      - libwayland-client0
+  rpm:
+    depends:
+      - glibc >= 2.34
+      - alsa-lib
+      - libX11
+      - libstdc++
+      - wayland
+  archlinux:
+    depends:
+      - glibc
+      - alsa-lib
+      - libx11
+      - wayland

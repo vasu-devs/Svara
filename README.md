@@ -7,7 +7,7 @@
 Talk, change your mind mid-sentence and watch the words change at your cursor.
 The live preview runs locally on Windows, macOS and Linux.
 
-[Website](https://svara.siddhvasudev.com/) · [Download the desktop preview](https://github.com/vasu-devs/Svara/releases/tag/v0.9.0-desktop) · [Report an issue](https://github.com/vasu-devs/Svara/issues)
+[Website](https://svara.siddhvasudev.com/) · [Download the desktop preview](https://github.com/vasu-devs/Svara/releases/tag/v0.9.1-desktop) · [Report an issue](https://github.com/vasu-devs/Svara/issues)
 
 </div>
 
@@ -15,13 +15,13 @@ The live preview runs locally on Windows, macOS and Linux.
 
 | Platform | Download | Shortcut |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Windows-x64.zip) | Right Alt |
-| macOS on Apple silicon | [ZIP](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-macOS-arm64.zip) | Right Option |
-| Linux x64 | [AppImage](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.AppImage) · [Source and launcher](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.tar.gz) | Copilot on Hyprland, or Record and Copy in the window |
+| Windows x64 | [Windows Setup](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Windows-x64-Setup.exe) | Right Alt |
+| macOS on Apple silicon | [Mac installer](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-macOS-arm64.pkg) | Right Option |
+| Linux x64 | [Ubuntu / Debian](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.deb) · [Fedora](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.rpm) · [Arch / CachyOS](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.pkg.tar.zst) · [AppImage](https://github.com/vasu-devs/Svara/releases/download/v0.9.1-desktop/Svara-Linux-x64.AppImage) | Copilot on Hyprland or Record and Copy in the window |
 
-Hold the key to dictate and release to insert the sentence. Double-tap for hands-free live typing and tap once to finish. The first launch downloads the local English speech model. The Windows and Mac downloads and Linux AppImage include Python and Node.js. See the [desktop guide](desktop/README.md) for permissions, local storage and verification, or the [Linux guide](LINUX.md) for dependencies and key bindings.
+Open your installer, then open Svara. All packages include the speech engine, Python and Node. The first launch downloads the English model, roughly 730 MB. Hold the shortcut while speaking or double-tap for hands-free typing. See the [desktop guide](desktop/README.md) for permissions and the [Linux guide](LINUX.md) for supported desktops.
 
-The Windows preview is unsigned. The Mac preview uses an ad-hoc signature and has not been notarized by Apple. Either system may block first launch.
+Windows Setup and the Mac installer are unsigned. The Mac app has an ad-hoc signature and has not been notarized. Your operating system may block installation.
 
 ## Stable Windows edition
 
