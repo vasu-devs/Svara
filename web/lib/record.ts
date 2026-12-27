@@ -67,9 +67,10 @@ export function trialEndpoint() {
 }
 
 type Events = {
+  waiting: () => void;
   permission: () => void;
   started: (stop: () => void, analyser: AnalyserNode, seconds: number) => void;
-  update: (text: string) => void;
+  update: (text: string, committed: string) => void;
   finishing: () => void;
 };
 
@@ -154,7 +155,12 @@ export async function record(endpoint: string, signal: AbortSignal, events: Even
         if (signal.aborted) return;
         try {
           const msg = JSON.parse(data);
-          if (started && typeof msg.update === "string") return events.update(msg.update);
+          if (!verified && msg.waiting === true) return events.waiting();
+          if (started && typeof msg.update === "string") {
+            const committed = msg.committed ?? msg.update;
+            if (typeof committed !== "string" || !msg.update.startsWith(committed)) throw new Error("version");
+            return events.update(msg.update, committed);
+          }
           if (finished && typeof msg.final === "string") return resolve(msg.final);
           if (verified || msg.ready !== release.sha256) throw new Error("version");
           const seconds = msg.seconds;

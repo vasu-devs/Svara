@@ -35,6 +35,7 @@ def check(browser, site):
         navigator.mediaDevices.getUserMedia = async options => {
           const stream = await get(options);
           tracks.push(...stream.getTracks());
+          window.micStart = performance.now();
           return stream;
         };
     """)
@@ -45,12 +46,17 @@ def check(browser, site):
     button("Record and send").click()
     button("Stop").wait_for()
     assert sockets == [site.replace("https://", "wss://") + "/dictate/" + RELEASE["tag"]]
-    assert events[0] == {"ready": RELEASE["sha256"], "seconds": RELEASE["trialSeconds"]}
-    page.wait_for_timeout(4750)
+    assert {"ready": RELEASE["sha256"], "seconds": RELEASE["trialSeconds"]} in events
+    page.wait_for_function("document.querySelector('[data-tentative]') !== null", timeout=10000)
+    field = page.locator("[data-dictation]")
+    assert field.inner_text().strip()
+    assert float(field.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")) <= 19
+    expect(field.locator("[data-tentative]").first).to_have_css("opacity", "0.5")
+    page.wait_for_function("performance.now() - micStart >= 4750")
     button("Stop").click()
     button("Copy text").wait_for()
     result = page.locator("textarea").input_value()
-    assert any(item.get("update") for item in events)
+    assert any(item.get("update") and "committed" in item for item in events)
     assert events[-1]["final"] == result
     assert re.sub(r"[^a-z ]", "", result.lower()) == "hello world this is a svara benchmark clip"
     assert page.evaluate("tracks.length === 1 && tracks[0].readyState === 'ended'")

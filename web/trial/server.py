@@ -40,6 +40,7 @@ PERMISSION_SECONDS = 30
 
 class Trial:
     def __init__(self, origin, *, hosted=False):
+        self.hosted = hosted
         self.origin = origin
         self.hosted_origins = set()
         if hosted:
@@ -57,6 +58,11 @@ class Trial:
         self.engine = load(self.cfg)
         self.turn = asyncio.Lock()
 
+    async def warm(self, request):
+        # Startup has already loaded the package. Never reserve the decoder
+        # for a visitor who is still deciding whether to record.
+        return web.Response(status=204, headers={"Cache-Control": "no-store"})
+
     async def handle(self, request):
         # Only the intended page may open a microphone session, including on localhost.
         origin = request.headers.get("Origin")
@@ -71,13 +77,17 @@ class Trial:
         # A quick Record after Cancel may arrive while the old session
         # is still releasing the decoder. Allow it to finish, with a bound.
         try:
-            await asyncio.wait_for(self.turn.acquire(), timeout=2)
+            if self.hosted and self.turn.locked():
+                await socket.send_json({"waiting": True})
+            await asyncio.wait_for(self.turn.acquire(), timeout=15 if self.hosted else 2)
         except TimeoutError:
             await socket.close(code=1013)
             return socket
 
         session = None
         try:
+            if request.transport is None or request.transport.is_closing():
+                return socket
             if not self.engine.alive:
                 self.engine.close()
                 self.engine = await asyncio.to_thread(load, self.cfg)
@@ -86,7 +96,9 @@ class Trial:
 
             # Use the same callback and finish result as desktop/linux/window.py.
             def preview(settled, moving):
-                loop.call_soon_threadsafe(updates.put_nowait, settled + moving)
+                loop.call_soon_threadsafe(updates.put_nowait, {
+                    "update": settled + moving, "committed": settled,
+                })
 
             session = await asyncio.to_thread(self.engine.open, preview)
             await socket.send_json({"ready": RELEASE["sha256"], "seconds": self.seconds})
@@ -94,13 +106,16 @@ class Trial:
             try:
                 async with asyncio.timeout(self.seconds + PERMISSION_SECONDS + 8):
                     complete = await self.receive(socket, session)
+                if complete:
+                    # The decoder can still publish text after the last frame.
+                    # Queue the final behind these updates, in delivery order.
+                    final = await asyncio.to_thread(session.finish)
+                    await updates.put({"final": final})
+                    await sender
             finally:
                 sender.cancel()
                 with suppress(asyncio.CancelledError, ConnectionError):
                     await sender
-            if complete:
-                final = await asyncio.to_thread(session.finish)
-                await socket.send_json({"final": final})
         except (ConnectionError, TimeoutError):
             await socket.close(code=1001)
         except Exception:
@@ -117,7 +132,10 @@ class Trial:
     @staticmethod
     async def send_updates(socket, updates):
         while True:
-            await socket.send_json({"update": await updates.get()})
+            event = await updates.get()
+            await socket.send_json(event)
+            if "final" in event:
+                return
 
     async def receive(self, socket, session):
         # Do not let queued frames outrun a real microphone by more than
@@ -161,6 +179,8 @@ def main():
     app = web.Application()
     trial = Trial("https://svara.siddhvasudev.com" if args.hosted else args.origin or local, hosted=args.hosted)
     app.router.add_get("/dictate/" + RELEASE["tag"], trial.handle)
+    if args.hosted:
+        app.router.add_get("/dictate/" + RELEASE["tag"] + "/ready", trial.warm)
     if not args.hosted and (args.site / "index.html").is_file():
         async def index(request):
             return web.FileResponse(args.site / "index.html")

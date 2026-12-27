@@ -289,25 +289,29 @@ export function attach(canvas: HTMLCanvasElement) {
     fallback.putImageData(image, 0, 0);
   }
 
-  let covered = false;
+  let dictating = false;
+  let slowFrames = 0;
   function schedule() {
-    if (!frame && !covered && !document.hidden && !gl?.isContextLost()) frame = requestAnimationFrame(draw);
+    if (!frame && !document.hidden && !gl?.isContextLost()) frame = requestAnimationFrame(draw);
   }
 
   function draw(now: number) {
     frame = 0;
-    if (covered || document.hidden || !w || !h) return;
-    const still = reduced.matches;
+    if (document.hidden || !w || !h) return;
+    // Keep the last picture on slower GPUs during a trial. A backed-up
+    // renderer otherwise blocks microphone controls and transcript paints.
+    if (dictating && previous && now - previous > 95) slowFrames++;
+    const still = reduced.matches || (dictating && slowFrames >= 2);
     const travel = Math.max(0, window.scrollY / h);
     // Finish fading the opening just before the first line reaches the top.
     const t = clamp(travel / 0.92);
     spread = t * t * (3 - 2 * t);
     const cycle = !still && playing;
-    const moving = cycle || stepWhilePaused;
+    const moving = cycle || (!still && stepWhilePaused);
     const settling = !still && now < settleUntil;
     // Keep the banks moving while reading. Cap idle drawing at about 30 fps,
     // but never throttle a scroll, stroke, or a requested pattern change.
-    if (cycle && !manual && !settling && now - previous < 31 && travel === lastTravel) return schedule();
+    if (cycle && !manual && !settling && now - previous < (dictating ? 48 : 31) && travel === lastTravel) return schedule();
     lastTravel = travel;
     const delta = Math.min(90, Math.max(0, now - previous));
     previous = now;
@@ -404,7 +408,7 @@ export function attach(canvas: HTMLCanvasElement) {
 
   let tap: PointerEvent | undefined;
   function control(e: PointerEvent) {
-    return e.target instanceof Element && e.target.closest("a,button,input,textarea,pre,code");
+    return e.target instanceof Element && e.target.closest("a,button,input,textarea,pre,code,.trial-body");
   }
   function leave() {
     if (stroke) settleUntil = performance.now() + 1250;
@@ -412,10 +416,10 @@ export function attach(canvas: HTMLCanvasElement) {
     schedule();
   }
   function move(e: PointerEvent) {
-    if (covered || !e.isPrimary) return;
+    if (!e.isPrimary) return;
     const x = e.clientX, y = e.clientY;
     if (tap && Math.hypot(x - tap.clientX, y - tap.clientY) > 7) tap = undefined;
-    if (reduced.matches) return;
+    if (reduced.matches || (dictating && slowFrames >= 2)) return;
     if (control(e) || (spread === 1 && Math.min(x, w - x) > gutter + 48)) {
       if (stroke) leave();
       return;
@@ -430,12 +434,12 @@ export function attach(canvas: HTMLCanvasElement) {
     schedule();
   }
   function down(e: PointerEvent) {
-    if (covered || !e.isPrimary || e.button !== 0 || control(e)) return;
+    if (!e.isPrimary || e.button !== 0 || control(e)) return;
     if (e.target instanceof Element && e.target.closest("#intro")) tap = e;
     move(e);
   }
   function up(e: PointerEvent) {
-    if (covered || !e.isPrimary) return;
+    if (!e.isPrimary) return;
     if (
       tap?.pointerId === e.pointerId &&
       !control(e) &&
@@ -468,7 +472,8 @@ export function attach(canvas: HTMLCanvasElement) {
   window.addEventListener("blur", cancel, options);
   window.addEventListener("svara:play", replay, options);
   window.addEventListener("svara:trial", () => {
-    covered = !!document.querySelector("dialog[open]");
+    dictating = !!document.querySelector("dialog[open]");
+    slowFrames = 0;
     cancel();
   }, options);
   document.documentElement.addEventListener("pointerleave", cancel, options);

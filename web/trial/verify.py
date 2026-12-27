@@ -69,6 +69,8 @@ async def check(trial, client, url, path):
             sender = tasks.create_task(feed())
             async for message in socket:
                 event = message.json()
+                if "update" in event:
+                    assert event["update"].startswith(event["committed"])
                 if event.get("update") and not sender.done():
                     live = True
                 if "final" in event:
@@ -83,9 +85,12 @@ async def main(paths):
     trial = Trial("https://svara.siddhvasudev.com", hosted=True)
     url = "/dictate/" + RELEASE["tag"]
     app.router.add_get(url, trial.handle)
+    app.router.add_get(url + "/ready", trial.warm)
     try:
         async with TestClient(TestServer(app)) as client:
             assert trial.seconds == RELEASE["trialSeconds"]
+            assert (await client.get(url + "/ready")).status == 204
+            assert not trial.turn.locked()
             for origin in (None, "https://unrelated.invalid", "https://svara.vasudev.live"):
                 headers = {"Origin": origin} if origin else {}
                 assert (await client.get(url, headers=headers)).status == 403

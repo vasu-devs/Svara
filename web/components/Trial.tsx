@@ -3,29 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { record, trialEndpoint } from "@/lib/record";
 import release from "@/trial/release.json";
-import { Glass } from "./Glass";
+import { Dictation, Meter, empty, preview } from "./Dictation";
+import { SAID, UPDATES } from "./example";
+import { LEAD_IN } from "./voice";
 
-const example = "Send the report to Alice, sorry, to Bob before lunch.";
-// Text only. Captured through the release's Record function and the trial
-// transport. Never used as a microphone result.
-const replay: [number, string][] = [
-  [1237, "Send the report"],
-  [1648, "Send the report to the"],
-  [1846, "Send the report to Alice"],
-  [2648, "Alice"],
-  [2863, "R"],
-  [3052, "Send the report to Alice sorry or to Bob"],
-  [3265, "Send the report to Bob"],
-  [3656, "Send the report to Bob before"],
-  [3865, "Send the report to Bob before lunch"],
-  [4868, "Send the report to Bob before lunch."],
-  [6307, "Send the report to Bob before lunch."],
-];
-type Phase = "ready" | "permission" | "connecting" | "listening" | "finishing" | "result" | "replay";
+type Phase = "ready" | "permission" | "connecting" | "waiting" | "listening" | "finishing" | "result" | "replay";
 const messages = {
   ready: "Try saying",
   permission: "Allow microphone access to begin",
   connecting: "Connecting to Svara…",
+  waiting: "Waiting for a free microphone session…",
   listening: "Listening",
   finishing: "Finishing…",
   result: "Svara typed",
@@ -45,9 +32,16 @@ export function Trial() {
   const [open, setOpen] = useState(false);
   const [endpoint, setEndpoint] = useState<string | null>();
   useEffect(() => setEndpoint(trialEndpoint() ?? null), []);
+  function start() {
+    // Warm only our own service, without opening a session or the microphone.
+    if (endpoint?.startsWith("wss://" + location.host + "/")) {
+      void fetch(endpoint.replace(/^wss:/, "https:") + "/ready", { cache: "no-store" }).catch(() => {});
+    }
+    setOpen(true);
+  }
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <button type="button" onClick={start} aria-haspopup="dialog">
         {endpoint !== null ? <><Microphone /> Try in browser</> : <>
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M4 2 14 8 4 14Z" /></svg>
           Watch demo
@@ -67,7 +61,8 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
   const [phase, setPhase] = useState<Phase>(endpoint ? "ready" : "replay");
   const [limit, setLimit] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [text, setText] = useState("");
+  const [value, setValue] = useState(empty);
+  const { text } = value;
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
   const [exampleShown, setExampleShown] = useState(!endpoint);
@@ -79,7 +74,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
     setPhase("ready");
     setExampleShown(false);
     setNotice("");
-    setText("");
+    setValue(empty);
     setCopied(false);
   }
 
@@ -109,21 +104,17 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
 
   useEffect(() => {
     if (phase === "replay") {
-      const timers = replay.map(([at, words], index) => window.setTimeout(() => {
-        setText(words);
-        if (index === replay.length - 1) setPhase("result");
-      }, at - 700));
+      const timers = UPDATES.map(([at, stable, pending], index) => window.setTimeout(() => {
+        setValue({ text: stable + pending, settled: stable.length });
+        if (index === UPDATES.length - 1) setPhase("result");
+      }, at - LEAD_IN));
       return () => timers.forEach(clearTimeout);
     }
     if (phase !== "listening") return;
-    const interval = window.setInterval(() => setElapsed((n) => n + 1), 1000);
+    const start = performance.now();
+    const interval = window.setInterval(() => setElapsed(Math.round((performance.now() - start) / 1000)), 1000);
     return () => clearInterval(interval);
   }, [phase]);
-
-  useEffect(() => {
-    const field = editor.current;
-    if (field && phase !== "result") field.scrollTop = field.scrollHeight;
-  }, [text, phase]);
 
   async function listen() {
     if (!endpoint || session.current) return;
@@ -134,6 +125,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
     setPhase("connecting");
     try {
       const final = await record(endpoint, current.signal, {
+        waiting() { setPhase("waiting"); },
         permission() { setPhase("permission"); },
         started(stop, analyser, seconds) {
           setLimit(seconds);
@@ -141,7 +133,9 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
           meter.current = analyser;
           setPhase("listening");
         },
-        update: setText,
+        update(words, committed) {
+          setValue((last) => preview(last, words, committed));
+        },
         finishing() {
           meter.current = null;
           setPhase("finishing");
@@ -150,7 +144,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
       if (current.signal.aborted) return;
       if (!final.trim()) throw new Error("silent");
       session.current = stopRecording.current = null;
-      setText(final);
+      setValue({ text: final, settled: final.length });
       setPhase("result");
     } catch (error) {
       if (current.signal.aborted) return;
@@ -184,28 +178,33 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
 
   return (
     <dialog ref={dialog} className="trial" aria-label={endpoint ? "Try Svara in your browser" : "Svara desktop replay"} onCancel={dismiss}>
-      <Glass meter={meter} />
       <div className="trial-top">
         <span>Svara</span>
         <button type="button" onClick={dismiss}>Close <span aria-hidden="true">×</span></button>
       </div>
       <div className="trial-body">
-        <div role="status">
+        <div role="status" className="trial-status">
+          {phase === "listening" && meter.current && <Meter node={meter.current} />}
           {exampleShown ? messages.replay : messages[phase]}
-          {phase === "listening" && " · " + Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0")}
+          {phase === "listening" && <time>{Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0")}</time>}
         </div>
-        <textarea ref={editor} aria-label={phase === "result" ? "Svara typed" : "Dictation"}
-          value={text} readOnly={phase !== "result"} rows={3} spellCheck={false}
-          placeholder={phase === "ready" ? "“" + example + "”" : phase === "listening" ? "Go ahead, speak." : "…"}
-          onChange={(e) => { setText(e.target.value); setCopied(false); setNotice(""); }}
-        />
-        {exampleShown && <p className="original">“{example}”</p>}
+        {phase === "ready" ? <p className="trial-text">“{SAID}”</p>
+          : phase === "result" ? <textarea ref={editor} className="trial-text" aria-label="Svara typed"
+            value={text} rows={3} spellCheck={false}
+            onChange={(e) => {
+              setValue({ text: e.target.value, settled: e.target.value.length });
+              setCopied(false);
+              setNotice("");
+            }}
+          />
+          : <Dictation value={value} />}
+        {exampleShown && <p className="original">“{SAID}”</p>}
         <div className="trial-actions">
           {phase === "ready" && <>
             {endpoint && <button onClick={listen} aria-describedby="trial-privacy"><Microphone />{remote ? "Record and send" : "Record"}</button>}
             <button onClick={play}>Play example</button>
           </>}
-          {phase === "listening" && <button onClick={() => stopRecording.current?.()}>Stop</button>}
+          {phase === "listening" && <button onClick={() => stopRecording.current?.()}><span aria-hidden="true" className="stop-icon" />Stop</button>}
           {phase !== "ready" && phase !== "result" && <button onClick={endpoint ? reset : dismiss}>Cancel</button>}
           {phase === "result" && <>
             <button onClick={copy} disabled={!text.trim()} aria-live="polite">{copied ? "Copied" : "Copy text"}</button>
@@ -215,7 +214,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
         {notice && <p className="trial-note" role="alert">{notice}</p>}
         <p id="trial-privacy" className="trial-note" aria-live="polite">
           {phase === "ready" ? (remote
-            ? <>Up to {release.trialSeconds} seconds. Audio goes to Svara for transcription.<br />We don’t save your audio or text.</>
+            ? <>Audio goes to Svara for transcription.<br />Up to {release.trialSeconds} seconds. We don’t save audio or text.</>
             : "English · Audio stays on this computer.")
             : phase === "listening" && limit - elapsed <= 10 ? "Recording stops in " + Math.max(0, limit - elapsed) + " seconds."
             : phase === "result" ? "Edit or copy your text." : ""}
