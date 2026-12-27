@@ -16,6 +16,8 @@ DEFAULT_TERMINALS = [
     "kitty.exe", "hyper.exe", "tabby.exe", "putty.exe", "cygwin.exe",
     "ubuntu.exe", "wsl.exe", "wslhost.exe", "fluent-terminal.exe",
     "warp.exe", "ghostty.exe",
+    "com.apple.terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty",
+    "org.alacritty", "co.zeit.hyper",
     # Wayland app-ids (Linux)
     "kitty", "alacritty", "foot", "footclient", "org.wezfurlong.wezterm",
     "com.mitchellh.ghostty", "org.kde.konsole", "org.gnome.terminal",

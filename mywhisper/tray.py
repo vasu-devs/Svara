@@ -43,6 +43,26 @@ class Tray:
             log.warning("pystray/Pillow not installed — running without tray icon")
             return
 
+        if app.cfg.get("live_desktop"):
+            key = app.cfg["recording"]["hotkey"].title()
+
+            def status(item):
+                if app.transcriber.error:
+                    return "Model unavailable — retrying automatically"
+                if not app.transcriber.ready:
+                    return "Preparing speech model…"
+                return f"Hold {key} or double-tap to dictate"
+
+            menu = pystray.Menu(
+                pystray.MenuItem(status, None, enabled=False),
+                pystray.MenuItem(lambda item: "Resume" if app.paused else "Pause",
+                                 lambda: app.toggle_paused()),
+                pystray.MenuItem("Copy last dictation", lambda: app.copy_last()),
+                pystray.MenuItem("Quit Svara", lambda: app.shutdown()),
+            )
+            self.icon = pystray.Icon("Svara", _make_image(), "Svara", menu)
+            return
+
         def theme_item(name: str):
             # pystray validates callback arity — capture `name` via closure,
             # not a default arg (a 3rd parameter makes _assert_action reject it).

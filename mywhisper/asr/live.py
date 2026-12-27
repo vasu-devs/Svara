@@ -22,6 +22,7 @@ import queue
 import shutil
 import struct
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Callable
@@ -35,7 +36,18 @@ log = logging.getLogger(__name__)
 PARAKEET = "handy-computer/parakeet-unified-en-0.6b-gguf"
 NANO = "handy-computer/cohere-transcribe-2.0-nano-gguf"
 MODELS = {"parakeet": PARAKEET, "nano": NANO}
-ENGINE = Path(__file__).resolve().parents[2] / "engine" / "dist" / "svara-engine.mjs"
+
+
+def engine_root() -> Path:
+    if getattr(sys, "frozen", False):
+        folder = Path(sys.executable).resolve().parent
+        if sys.platform == "darwin":
+            folder = folder.parent / "Resources"
+        return folder / "engine"
+    return Path(__file__).resolve().parents[2] / "engine"
+
+
+ENGINE = engine_root() / "dist" / "svara-engine.mjs"
 DATA = Path(os.environ.get("SVARA_ENGINE_DIR") or Path(
     os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "svara" / "engine")
 FRAME = 1600                 # 100 ms at 16 kHz, the cadence the engine was tuned on
@@ -177,7 +189,12 @@ class LiveBackend:
         self._replies: queue.Queue = queue.Queue()
         self._session: LiveSession | None = None
         self._turn = threading.Lock()   # held from `open` until that session ends
-        node = live.get("node") or shutil.which("node")
+        if getattr(sys, "frozen", False):
+            node = engine_root() / ("node.exe" if os.name == "nt" else "node")
+            if not node.is_file():
+                raise EngineError("Missing bundled runtime. Extract the whole Svara archive.")
+        else:
+            node = live.get("node") or shutil.which("node")
         if not node:
             raise EngineError("Node.js 22.15 or newer is needed for the live engine")
         if not ENGINE.is_file():
@@ -186,7 +203,8 @@ class LiveBackend:
                "SVARA_ACCELERATION": self.device_used}
         self._child = subprocess.Popen(
             [node, str(ENGINE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, env=env)
+            stderr=subprocess.DEVNULL, env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         threading.Thread(target=self._read, daemon=True, name="live-engine").start()
         try:
             self._command(type="prepare")

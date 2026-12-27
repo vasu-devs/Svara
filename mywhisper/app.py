@@ -144,7 +144,7 @@ class MyWhisperApp:
         # Wayland: an inline preview at the caret where the app supports it
         # (text-input-v3), keystrokes elsewhere.
         self.ime = None
-        if os.name != "nt" and bool(cfg["injection"].get("inline_preview", True)):
+        if sys.platform.startswith("linux") and bool(cfg["injection"].get("inline_preview", True)):
             from .ime_wayland import ImePreview
             self.ime = ImePreview()
         self.cleanup = CleanupPipeline(cfg["cleanup"], cfg.get("dictionary"),
@@ -230,6 +230,8 @@ class MyWhisperApp:
             # the idle timer frees everything after model.unload_after_min.
             def _preload():
                 self.transcriber.ensure()
+                if getattr(self, "tray", None):
+                    self._refresh_tray()
                 if not self._live_engine:   # it cleans its own text
                     self.cleanup.llm.warm(self.cleanup.level)
                 self._schedule_unload()

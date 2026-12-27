@@ -1,16 +1,20 @@
 """System-wide text injection primitives, chosen per platform.
 
 Windows: Win32 SendInput + clipboard (`injector_win`). Linux/Wayland: a uinput
-virtual keyboard + wl-clipboard (`injector_wayland`). Both expose the same
+virtual keyboard + wl-clipboard (`injector_wayland`). macOS uses Quartz. All expose the same
 names so `injection/` and `transforms/` never ask which OS they are on.
 """
 
 import os
+import sys
 
 if os.name == "nt":
     from .injector_win import *  # noqa: F401,F403
     from .injector_win import (_clipboard_get, _clipboard_set,  # noqa: F401
                                _key_event, _send)
+elif sys.platform == "darwin":
+    from .injector_macos import *  # noqa: F401,F403
+    from .injector_macos import _clipboard_get, _clipboard_set  # noqa: F401
 else:
     from .injector_wayland import *  # noqa: F401,F403
     from .injector_wayland import _clipboard_get, _clipboard_set  # noqa: F401

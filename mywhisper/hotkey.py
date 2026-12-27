@@ -15,6 +15,7 @@ import ctypes
 import logging
 import os
 import queue
+import sys
 import threading
 import time
 
@@ -250,6 +251,15 @@ class PollingKeyListener:
             self.on_cancel()
         elif action == "lock":
             self.on_lock()
+
+
+class OptionKeyListener(PollingKeyListener):
+    """Poll only the physical Right Option key. No system-wide event tap."""
+
+    def _pressed(self) -> bool:
+        import Quartz
+        return bool(Quartz.CGEventSourceKeyState(
+            Quartz.kCGEventSourceStateCombinedSessionState, 61))
 
 
 class SingleKeyListener:
@@ -601,6 +611,11 @@ def create_listener(rec_cfg: dict, on_start, on_commit, on_cancel, on_lock,
     Combos always use the hook-based ComboListener.
     On Linux every spec goes through the compositor (HyprlandKeyListener).
     """
+    if sys.platform == "darwin":
+        if rec_cfg["hotkey"].lower() not in ("right alt", "right option"):
+            raise ValueError("Svara on macOS uses Right Option")
+        return OptionKeyListener(rec_cfg, on_start, on_commit, on_cancel,
+                                 on_lock, is_recording)
     if os.name != "nt":
         from .hotkey_hyprland import HyprlandKeyListener
         return HyprlandKeyListener(rec_cfg, on_start, on_commit, on_cancel,

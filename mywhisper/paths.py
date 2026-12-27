@@ -10,6 +10,8 @@ from pathlib import Path
 
 
 def base_dir() -> Path:
+    if os.environ.get("SVARA_STATE_DIR"):
+        return Path(os.environ["SVARA_STATE_DIR"])
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent

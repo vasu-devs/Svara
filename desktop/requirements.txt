@@ -1,0 +1,8 @@
+numpy>=2,<3
+sounddevice>=0.5,<1
+PyYAML>=6,<7
+Pillow>=11
+pystray==0.19.5
+pyobjc-framework-Quartz ; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices ; sys_platform == "darwin"
+pyinstaller>=6.14,<7

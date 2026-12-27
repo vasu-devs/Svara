@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 from ctypes import wintypes
 from dataclasses import dataclass
 
@@ -41,6 +42,14 @@ class Foreground:
 
 def foreground_full() -> Foreground:
     """Everything we can learn about the focused window in one pass."""
+    if sys.platform == "darwin":
+        try:
+            from AppKit import NSWorkspace
+            app = NSWorkspace.sharedWorkspace().frontmostApplication()
+            return Foreground((app.bundleIdentifier() or "").lower(),
+                              pid=app.processIdentifier())
+        except Exception:
+            return Foreground()
     if os.name != "nt":
         return _hyprland_active()
     try:

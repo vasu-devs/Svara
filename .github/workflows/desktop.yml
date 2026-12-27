@@ -1,0 +1,46 @@
+name: Desktop packages
+on:
+  push:
+    branches: [release/desktop-preview]
+    paths: ["desktop/**", "mywhisper/**", "engine/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r desktop/requirements.txt
+      - run: npm ci --no-audit --no-fund
+        working-directory: engine
+      - run: npm run build
+        working-directory: engine
+      - name: Check the live typing and correction path without global input
+        run: python -m unittest tests.test_live_engine -v
+      - name: Bundle Svara and replay the T3 corpus from the extracted archive
+        run: python desktop/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Svara-${{ matrix.os }}
+          path: dist/Svara-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
