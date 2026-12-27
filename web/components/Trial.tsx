@@ -1,27 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { record, trialEndpoint } from "@/lib/record";
-import release from "@/trial/release.json";
+import { record } from "@/lib/record";
+import { openSpeech, prepareSpeech, type LocalSpeech } from "@/lib/speech";
 import { Dictation, Meter, ScrollDot, empty, preview } from "./Dictation";
 import { SAID, UPDATES } from "./example";
 import { LEAD_IN } from "./voice";
 
-type Phase = "ready" | "permission" | "connecting" | "waiting" | "listening" | "finishing" | "result" | "replay";
+type Phase = "ready" | "permission" | "loading" | "listening" | "finishing" | "result" | "replay";
 const messages = {
   ready: "Try saying",
   permission: "Allow microphone access to begin",
-  connecting: "Connecting to Svara…",
-  waiting: "Waiting for a free microphone session…",
+  loading: "Preparing WebGPU…",
   listening: "Listening",
   finishing: "Finishing…",
   result: "Svara typed",
   replay: "Recorded on Svara for Linux",
 };
-
-function duration(seconds: number) {
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-}
 
 function Microphone() {
   return (
@@ -34,46 +29,64 @@ function Microphone() {
 
 export function Trial() {
   const [open, setOpen] = useState(false);
-  const [endpoint, setEndpoint] = useState<string | null>();
-  useEffect(() => setEndpoint(trialEndpoint() ?? null), []);
-  function start() {
-    // Warm only our own service, without opening a session or the microphone.
-    if (endpoint?.startsWith("wss://" + location.host + "/")) {
-      void fetch(endpoint.replace(/^wss:/, "https:") + "/ready", { cache: "no-store" }).catch(() => {});
-    }
-    setOpen(true);
-  }
   return (
     <>
-      <button type="button" onClick={start} aria-haspopup="dialog">
-        {endpoint !== null ? <><Microphone /> Try in browser</> : <>
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M4 2 14 8 4 14Z" /></svg>
-          Watch demo
-        </>}
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <Microphone /> Try in browser
       </button>
-      {open && <Session endpoint={endpoint ?? undefined} dismiss={() => setOpen(false)} />}
+      {open && <Session dismiss={() => setOpen(false)} />}
     </>
   );
 }
 
-function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void }) {
+function Session({ dismiss }: { dismiss: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const session = useRef<AbortController | null>(null);
   const stopRecording = useRef<(() => void) | null>(null);
   const meter = useRef<AnalyserNode | null>(null);
-  const [phase, setPhase] = useState<Phase>(endpoint ? "ready" : "replay");
-  const [limit, setLimit] = useState(0);
-  const [elapsed, setElapsed] = useState(0);
+  const speech = useRef<LocalSpeech | null>(null);
+  const [engine, setEngine] = useState<"checking" | "unsupported" | "download" | "ready" | "error">("checking");
+  const [attempt, setAttempt] = useState(0);
+  const [progress, setProgress] = useState("");
+  const [phase, setPhase] = useState<Phase>("ready");
   const [value, setValue] = useState(empty);
   const { text } = value;
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
-  const [exampleShown, setExampleShown] = useState(!endpoint);
-  const remote = endpoint?.startsWith("wss:");
+  const [exampleShown, setExampleShown] = useState(false);
+
+  // Only inspect the cache when the dialog opens. The separate load button
+  // authorizes the large download, and Start dictating authorizes the mic.
+  useEffect(() => {
+    let closed = false;
+    async function check() {
+      try {
+        const local = await openSpeech(label => { if (!closed) setProgress(label); });
+        if (closed) return local?.model.dispose();
+        if (!local) return setEngine("unsupported");
+        speech.current = local;
+        const cached = await local.model.loadCachedModel();
+        if (!closed) setEngine(cached ? "ready" : "download");
+      } catch {
+        if (!closed) setEngine("error");
+      }
+    }
+    void check();
+    return () => {
+      closed = true;
+      speech.current?.model.dispose();
+      speech.current = null;
+    };
+  }, [attempt]);
 
   function reset() {
-    session.current?.abort();
+    if (session.current) {
+      session.current.abort();
+      // Release the worker even if a GPU pass is still running.
+      setEngine("checking");
+      setAttempt(value => value + 1);
+    }
     session.current = stopRecording.current = meter.current = null;
     setPhase("ready");
     setExampleShown(false);
@@ -89,7 +102,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
     function hide() {
       if (session.current) {
         reset();
-        setNotice("Dictation stopped when you left this tab.");
+        setNotice("Stopped when you left this tab.");
       }
     }
     function visibility() {
@@ -114,31 +127,43 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
       }, at - LEAD_IN));
       return () => timers.forEach(clearTimeout);
     }
-    if (phase !== "listening") return;
-    const start = performance.now();
-    const interval = window.setInterval(() => setElapsed(Math.round((performance.now() - start) / 1000)), 1000);
-    return () => clearInterval(interval);
   }, [phase]);
 
-  async function listen() {
-    if (!endpoint || session.current) return;
+  async function start() {
+    if (session.current) return;
+    if (engine === "error") {
+      setNotice("");
+      setProgress("");
+      setEngine("checking");
+      setAttempt(value => value + 1);
+      return;
+    }
+    const local = speech.current;
+    if (!local || (engine !== "download" && engine !== "ready")) return;
     reset();
     const current = new AbortController();
     session.current = current;
-    setElapsed(0);
-    setPhase("connecting");
     try {
-      const final = await record(endpoint, current.signal, {
-        waiting() { setPhase("waiting"); },
-        permission() { setPhase("permission"); },
-        started(stop, analyser, seconds) {
-          setLimit(seconds);
+      if (engine === "download") {
+        setProgress("");
+        setPhase("loading");
+        await prepareSpeech(local.model, current.signal);
+        if (!current.signal.aborted) {
+          session.current = null;
+          setEngine("ready");
+          setPhase("ready");
+        }
+        return;
+      }
+      setPhase("permission");
+      const final = await record(local.model, current.signal, {
+        started(stop, analyser) {
           stopRecording.current = stop;
           meter.current = analyser;
           setPhase("listening");
         },
-        update(words, committed) {
-          setValue((last) => preview(last, words, committed));
+        update(words) {
+          setValue(last => preview(last, words));
         },
         finishing() {
           meter.current = null;
@@ -152,14 +177,15 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
       setPhase("result");
     } catch (error) {
       if (current.signal.aborted) return;
-      reset();
       const reason = error instanceof Error ? error : null;
-      setNotice(reason?.name === "NotAllowedError" ? "Microphone blocked. Allow access or see the example."
-        : reason?.message === "busy" ? "Svara is busy. Try again in a moment."
-        : reason?.message === "silent" ? "No speech detected. Try again."
-        : reason?.message === "version" ? "The trial and download differ. Refresh to try again."
-        : reason?.message === "timeout" || reason?.message === "unavailable" ? "Can’t reach Svara. Retry or see the example."
-        : "Couldn’t start dictation. Check your microphone and try again.");
+      const blocked = reason?.name === "NotAllowedError";
+      const silent = reason?.message === "silent";
+      if (blocked || silent) session.current = null;
+      reset();
+      setNotice(engine === "download" ? "The model couldn’t load. Check your connection and try again."
+        : blocked ? "Microphone blocked. Allow access or see the example."
+        : silent ? "No speech detected. Try again."
+        : "Local dictation stopped. Check your microphone and WebGPU.");
     }
   }
 
@@ -181,7 +207,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
   }
 
   return (
-    <dialog ref={dialog} className="trial" aria-label={endpoint ? "Try Svara in your browser" : "Svara desktop replay"} onCancel={dismiss}>
+    <dialog ref={dialog} className="trial" aria-label="Try Svara in your browser" onCancel={dismiss}>
       <div className="trial-top">
         <span>Svara</span>
         <button type="button" onClick={dismiss}>Close <span aria-hidden="true">×</span></button>
@@ -189,13 +215,13 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
       <div className="trial-body">
         <div className="trial-status">
           {phase === "listening" && meter.current && <Meter node={meter.current} />}
-          <span role="status">{exampleShown ? messages.replay : messages[phase]}</span>
-          {phase === "listening" && <span role="timer" aria-live="off">{duration(Math.min(elapsed, limit))} / {duration(limit)}</span>}
+          <span role="status">{exampleShown ? messages.replay
+            : phase === "loading" ? progress || messages.loading : messages[phase]}</span>
         </div>
         {phase === "ready" ? <p className="trial-text">“{SAID}”</p>
           : phase === "result" ? <div className="trial-field">
             <textarea ref={editor} className="trial-text" aria-label="Svara typed"
-              value={text} rows={3} spellCheck={false}
+              value={text} rows={3} spellCheck={false} autoComplete="off" autoCorrect="off"
               onChange={(e) => {
                 setValue({ text: e.target.value, settled: e.target.value.length });
                 setCopied(false);
@@ -208,22 +234,29 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
         {exampleShown && <p className="original">“{SAID}”</p>}
         <div className="trial-actions">
           {phase === "ready" && <>
-            {endpoint && <button onClick={listen} aria-describedby="trial-privacy"><Microphone />Start dictating</button>}
+            {engine !== "unsupported" && <button onClick={start} aria-describedby="trial-privacy" disabled={engine === "checking"}>
+              {engine === "ready" ? <><Microphone />Start dictating</>
+                : engine === "checking" ? "Checking WebGPU…"
+                : engine === "error" ? "Retry" : `Load model · ${speech.current?.size} MB`}
+            </button>}
             <button onClick={play}>See example</button>
           </>}
           {phase === "listening" && <button onClick={() => stopRecording.current?.()}><span aria-hidden="true" className="stop-icon" />Stop</button>}
-          {phase !== "ready" && phase !== "result" && <button onClick={endpoint ? reset : dismiss}>Cancel</button>}
+          {phase !== "ready" && phase !== "result" && <button onClick={reset}>Cancel</button>}
           {phase === "result" && <>
             <button onClick={copy} disabled={!text.trim()} aria-live="polite">{copied ? "Copied" : "Copy text"}</button>
-            {endpoint ? <button onClick={reset}>Start over</button> : <button onClick={play}>Replay</button>}
+            <button onClick={reset}>Start over</button>
           </>}
         </div>
         {notice && <p className="trial-note" role="alert">{notice}</p>}
         <p id="trial-privacy" className="trial-note" aria-live="polite">
-          {phase === "ready" ? (remote
-            ? <>Your audio streams to Svara’s servers as you speak.<br />Up to {release.trialSeconds} seconds. We don’t save audio or text.</>
-            : "English · Audio stays on this computer.")
-            : phase === "result" ? "Edit or copy your text." : ""}
+          {phase === "result" ? "Edit or copy your text."
+            : phase === "ready" && engine === "unsupported" ? <>WebGPU is unavailable in this browser.<br />Try the desktop app or see the example.</>
+            : phase === "ready" && engine === "error" ? "Couldn’t start WebGPU. No audio was sent."
+            : phase === "ready" || phase === "loading" ? <>
+              WebGPU keeps your audio on this device.
+              {engine === "download" && <><br />Load the English model before you speak.</>}
+            </> : ""}
         </p>
       </div>
     </dialog>

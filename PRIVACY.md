@@ -3,19 +3,22 @@
 **Desktop app.** Your dictation is processed on your device. After the models
 are installed, you can dictate offline.
 
-**Website trial.** The optional [browser trial](https://svara.siddhvasudev.com/)
-runs the desktop speech engine on Vercel. Choosing **Start dictating** opens
-a connection. After you allow microphone access, the page streams up to 60
-seconds of audio over an encrypted WebSocket. The service sends live text
-back to the page. It does not write recordings or transcripts to storage or
-include them in application logs. The hosting platform can receive request
-metadata such as IP addresses, request paths, timing and error codes.
+**Website trial.** Check the notice before speaking. Older versions of the
+[website](https://svara.siddhvasudev.com/) say that audio streams to Svara’s
+servers. Avoid those versions for private speech.
 
-Stop, cancel or close the trial to release the microphone. The result stays
-in the page until you close the dialog or start over. If you select **Copy
-text**, your device manages the clipboard. **See example** uses prerecorded
-text and never requests your microphone. Use the desktop app for sensitive
-dictation that must stay on your device.
+The WebGPU version runs recognition on your device. It does not send your
+voice or transcript to Svara or a speech provider. Opening the page fetches
+site files. **Load model** downloads English weights from
+`parakeet-wgsl-models.narcotic.sh` while the microphone is closed. The hosts
+can receive request metadata including your IP address. The browser can
+cache the model and may need to download it again after eviction.
+
+**Start dictating** requests microphone access. Audio stays in memory.
+Stop, cancel, close or leave the tab to release the microphone. The result
+stays in the dialog until you close it or start over. **Copy text** uses
+your device’s clipboard. **See example** replays text without a microphone.
+If WebGPU is unavailable, the site offers the example and desktop downloads.
 
 The sections below describe the desktop app.
 
@@ -145,10 +148,10 @@ uploading screenshots of your screen to their servers.
 ## Checking the processing location
 
 To check the desktop app, install its models and dictate while offline.
-For the website trial, the browser’s network inspector shows the WebSocket connection
-to `/dictate/` after you choose **Start dictating**. The service lives in
-[`web/trial/server.py`](web/trial/server.py). Neither mode makes a compliance
-certification claim.
+In the WebGPU trial, wait for **Start dictating**, disconnect the network
+and speak. The browser’s network inspector should show no requests or
+WebSocket connections during capture or transcription. The [browser test](web/trial/check_site.py)
+does this with a public sample. Neither mode makes a compliance certification claim.
 
 ---
 

@@ -1,11 +1,19 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "site": { "root": ".", "framework": "nextjs" },
-    "speech": { "root": "trial", "runtime": "container", "entrypoint": "Dockerfile" }
-  },
-  "rewrites": [
-    { "source": "/dictate/(.*)", "destination": { "service": "speech" } },
-    { "source": "/(.*)", "destination": { "service": "site" } }
+  "framework": "nextjs",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Permissions-Policy", "value": "microphone=(self)" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
+    {
+      "source": "/parakeet/(.*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "connect-src 'self' https://parakeet-wgsl-models.narcotic.sh; default-src 'self' 'wasm-unsafe-eval'" }
+      ]
+    }
   ]
 }

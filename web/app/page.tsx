@@ -3,6 +3,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { Download } from "@/components/Download";
 import { Trial } from "@/components/Trial";
 import { Demo } from "@/components/Demo";
+import { Imprint } from "./sand/Imprint";
 import { Plate, ThemeToggle } from "./sand/Plate";
 import styles from "./sand/sand.module.css";
 
@@ -109,12 +110,32 @@ export default function Page() {
           </details>
         </section>
 
-        <footer>
+        <footer aria-label="Svara">
+          <nav aria-label="Footer">
+            <a href="#download">Download</a>
+            <a href={GITHUB}>GitHub ↗</a>
+            <a href={`${GITHUB}/releases`}>Releases ↗</a>
+            <a href="#top">Top ↑</a>
+          </nav>
+          <Imprint />
           <p>
             Built on <a href="https://github.com/pingdotgg/t3code">T3 Code</a> and{" "}
             <a href="https://github.com/anomalyco/hex">Hex</a>
           </p>
-          <a href="#top">Back to top ↑</a>
+          <details>
+            <summary>Privacy</summary>
+            <p>
+              Your browser uses WebGPU to turn speech into text on this device.
+              Audio and transcripts stay here. Loading the English model contacts
+              parakeet-wgsl-models.narcotic.sh before the microphone opens.
+            </p>
+            <p>
+              The browser uses NVIDIA Parakeet TDT 0.6B v2 via{" "}
+              <a href="https://github.com/narcotic-sh/parakeet.wgsl">parakeet.wgsl</a>.
+              The desktop app uses a different local model.{" "}
+              <a href={(process.env.NEXT_PUBLIC_BASE_PATH || "") + "/parakeet/THIRD_PARTY_LICENSES.txt"}>Model credits ↗</a>
+            </p>
+          </details>
         </footer>
       </div>
     </main>

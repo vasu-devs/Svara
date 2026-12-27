@@ -13,7 +13,7 @@ The live preview runs locally on Windows, macOS and Linux.
 
 ## Live dictation
 
-To try Svara without installing it, choose **Try in browser → Start dictating** on the [website](https://svara.siddhvasudev.com/). Allow microphone access and speak for up to a minute. The website sends audio to Svara’s server and shows live text. The service saves no recordings or transcripts. The desktop app processes dictation locally.
+To try Svara without an installer, open **Try in browser**. In the WebGPU version, choose **Load model** the first time, then **Start dictating**. Speech and text stay on your device. The browser uses a different English model from the desktop app. If the page says audio streams to a server, you’re on an older version. See [Privacy in Svara](PRIVACY.md).
 
 | Platform | Download | Shortcut |
 | --- | --- | --- |
@@ -610,9 +610,9 @@ web/                  the Next.js marketing site (Vercel + GitHub Pages)
 
 ## Privacy
 
-Desktop dictation stays on your computer. The optional browser trial sends
-microphone audio to the hosted speech engine. [Privacy in Svara](PRIVACY.md)
-describes each mode.
+The desktop app and the WebGPU trial process speech locally.
+[Privacy in Svara](PRIVACY.md) explains the model downloads, microphone
+controls and how to check which version of the site you’re using.
 
 Two things worth knowing here:
 
@@ -643,10 +643,9 @@ Two things worth knowing here:
 
 ## The website
 
-The [website](web/) runs Next.js and a separate speech service on Vercel.
-The browser sends audio only after the visitor selects **Start dictating**
-and grants permission. See the [web guide](web/README.md) for the release
-checks, the static GitHub Pages mirror and deployment steps.
+The [website](web/) uses Next.js. The browser trial runs English dictation in
+a WebGPU worker. See the [web guide](web/README.md) for the offline test,
+the GitHub Pages mirror and deployment steps.
 
 ## Contributing
 

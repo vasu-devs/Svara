@@ -51,6 +51,7 @@ export function ThemeToggle() {
 }
 
 export function Plate() {
+  const [software, setSoftware] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<ReturnType<typeof attach> | null>(null);
 
@@ -60,7 +61,12 @@ export function Plate() {
     const theme = document.querySelector('meta[name="theme-color"]');
     const original = theme?.getAttribute("content");
     if (palette) root.dataset.palette = palette;
-    const field = attach(canvas.current!);
+    // A lost WebGL canvas cannot be reused as a 2D canvas. Replace it
+    // once and keep the interactive simulation even if the GPU stays busy.
+    const element = canvas.current!;
+    const fallback = () => setSoftware(true);
+    element.addEventListener("webglcontextlost", fallback);
+    const field = attach(element, software);
     player.current = field;
     function recolor() {
       theme?.setAttribute("content", getComputedStyle(root).getPropertyValue("--ground").trim());
@@ -70,17 +76,19 @@ export function Plate() {
     const observer = new MutationObserver(recolor);
     observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
     return () => {
+      element.removeEventListener("webglcontextlost", fallback);
       observer.disconnect();
       field.dispose();
       if (palette) delete root.dataset.palette;
       if (original) theme?.setAttribute("content", original);
       player.current = null;
     };
-  }, []);
+  }, [software]);
 
   return (
     <>
       <canvas
+        key={String(software)}
         ref={canvas}
         role="button"
         tabIndex={0}

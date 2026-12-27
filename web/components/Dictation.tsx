@@ -5,11 +5,9 @@ export const empty: Transcript = { text: "", settled: 0 };
 
 const key = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || word;
 
-// A CPU stream can mark a whole chunk committed before a spoken edit
-// replaces its last words. Compare successive hypotheses, ignoring case
-// and punctuation as in T3. Never change or delay the recognized text.
-export function preview(last: Transcript, text: string, committed: string): Transcript {
-  if (committed !== text) return { text, settled: committed.length };
+// A spoken edit can replace the newest phrase. Settle words only after
+// adjacent local predictions agree, ignoring punctuation and case.
+export function preview(last: Transcript, text: string): Transcript {
   const previous = last.text.match(/\S+/g) ?? [];
   let i = 0, settled = 0;
   for (const word of text.matchAll(/\S+/g)) {

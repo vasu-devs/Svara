@@ -10,6 +10,7 @@ import {
   Vector2,
   WebGLRenderer,
 } from "three";
+import { screen4 } from "./dither";
 import { createSand, type Stroke } from "./simulation";
 
 // The original plate's (3,5) mode first. Grains collect where the two
@@ -21,10 +22,6 @@ const modes = [
   [5, 8, -1],
 ];
 const patternCount = modes.length;
-// One ordered screen for both drawing paths, anchored in device pixels.
-const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-// A fixed screen lets the bright points stay sharp as grains cross its cells.
-const weights = bayer.map((rank) => Math.min(1, 2 ** (2.32 - 0.55 * rank)));
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 // Paint the initial plate once. Pigment belongs to the grain, so a stroke
@@ -149,25 +146,25 @@ varying vec3 ink;
 uniform vec3 lowInk, highInk;
 varying float tone;
 varying float opacity;
-const mat4 screen4 = mat4(${weights.map((v) => v.toFixed(6)).join(",")});
+const mat4 screen4 = mat4(${screen4.map((v) => v.toFixed(6)).join(",")});
 void main() {
   vec2 d = gl_PointCoord * 2. - 1.;
   float falloff = 1. - dot(d,d);
   if (falloff <= 0. || opacity <= 0.) discard;
   ivec2 at = ivec2(gl_FragCoord.xy / cell) & ivec2(3);
-  float weight = screen4[at.y][at.x];
+
   float lit = clamp(tone - dot(d,vec2(.16,.24)), 0., 1.);
-  // Only bright facets break through the dither. Multiple layers of
-  // sand regain the original pigment while sparse edges keep their dots.
-  if (multicolor) weight = max(weight, .64*lit*lit);
+  // Keep gaps even under many overlapping grains. Bright facets
+  // expose more of the 4×4 screen than the shaded side of each grain.
+  if (screen4[at.y][at.x] > .31 + .42*lit) discard;
   vec3 color = multicolor ? ink * (.88 + .39*lit) : mix(lowInk, highInk, lit);
-  gl_FragColor = vec4(color, min(1., 3.2*falloff)*weight*opacity);
+  gl_FragColor = vec4(color, min(1., 3.2*falloff)*opacity);
 }`;
 
-export function attach(canvas: HTMLCanvasElement) {
+export function attach(canvas: HTMLCanvasElement, software = false) {
   const story = document.querySelector<HTMLElement>(".story")!;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, powerPreference: "low-power" });
+  const gl = software ? null : canvas.getContext("webgl2", { alpha: true, antialias: false, powerPreference: "low-power" });
   const renderer = gl && new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: false });
   const fallback = gl ? null : canvas.getContext("2d");
   canvas.dataset.motion = renderer ? "webgl" : "2d";
@@ -268,9 +265,8 @@ export function attach(canvas: HTMLCanvasElement) {
           const falloff = 1 - dx * dx - dy * dy;
           if (falloff <= 0) continue;
           const tone = clamp(lighting[j] / 255 - 0.16 * dx - 0.24 * dy);
-          const weightAtCell = weights[band + (col & 3)];
-          const screen = uniforms.multicolor.value ? Math.max(weightAtCell, .64 * tone * tone) : weightAtCell;
-          const alpha = Math.min(1, 3.2 * falloff) * screen * opacity;
+          if (screen4[band + (col & 3)] > 0.31 + 0.42 * tone) continue;
+          const alpha = Math.min(1, 3.2 * falloff) * opacity;
           const tint = uniforms.multicolor.value ? 0.88 + 0.39 * tone : 0;
           const red = tint ? colors[i] * tint : 255 * (low.r + (high.r - low.r) * tone);
           const green = tint ? colors[i + 1] * tint : 255 * (low.g + (high.g - low.g) * tone);
@@ -477,7 +473,6 @@ export function attach(canvas: HTMLCanvasElement) {
     cancel();
   }, options);
   document.documentElement.addEventListener("pointerleave", cancel, options);
-  canvas.addEventListener("webglcontextrestored", schedule, options);
   reduced.addEventListener("change", settle, options);
   document.addEventListener("visibilitychange", cancel, options);
   resize();

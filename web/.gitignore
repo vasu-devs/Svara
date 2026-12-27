@@ -7,3 +7,4 @@ next-env.d.ts
 .vercel
 .DS_Store
 /trial/.runtime
+/public/parakeet/

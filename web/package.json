@@ -2,9 +2,13 @@
   "name": "svara-web",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=20.9" },
+  "engines": {
+    "node": ">=20.9"
+  },
   "scripts": {
+    "predev": "node scripts/speech-assets.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/speech-assets.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
@@ -12,6 +16,7 @@
   },
   "dependencies": {
     "next": "16.3.4",
+    "parakeet.wgsl": "1.1.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "three": "0.187.0"
