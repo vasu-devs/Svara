@@ -104,8 +104,8 @@
   touch-action: manipulation;
   white-space: nowrap;
 }
-.actions > a { background: var(--ink); color: var(--ground); }
-.actions > button { background: var(--ground); border-color: color-mix(in srgb, var(--ink) 65%, transparent); }
+.actions > button { background: var(--ink); color: var(--ground); }
+.actions > a { background: var(--ground); border-color: color-mix(in srgb, var(--ink) 65%, transparent); }
 .actions > a:hover, .actions > button:hover { background: var(--accent); color: var(--ground); border-color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
   .actions > :is(a,button) { transition: background-color 160ms ease, transform 160ms ease, color 160ms; }

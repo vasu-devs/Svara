@@ -1,4 +1,4 @@
-"""Serve the exported site and bridge microphone frames to the released Linux app."""
+"""Bridge website microphone frames to the released Linux app."""
 import argparse
 import asyncio
 from contextlib import suppress
@@ -33,19 +33,36 @@ def load(cfg):
     return backend
 
 
+# The browser requests permission after the version handshake. Allow time for
+# the prompt, then enforce the normal six-second audio inactivity timeout.
+PERMISSION_SECONDS = 30
+
+
 class Trial:
-    def __init__(self, origin):
+    def __init__(self, origin, *, hosted=False):
         self.origin = origin
+        self.hosted_origins = set()
+        if hosted:
+            self.hosted_origins = {
+                "https://svara.siddhvasudev.com", "https://svara.vasudev.live",
+                "https://svara-chi.vercel.app", "https://vasu-devs.github.io",
+            }
+            for key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+                if os.environ.get(key):
+                    self.hosted_origins.add("https://" + os.environ[key])
         self.cfg = config.load(PACKAGE / "config-linux.yaml")
         self.seconds = self.cfg["recording"]["max_seconds"]
+        if hosted:
+            self.seconds = min(self.seconds, RELEASE["trialSeconds"])
         self.engine = load(self.cfg)
         self.turn = asyncio.Lock()
 
     async def handle(self, request):
         # Only the intended page may open a microphone session, including on localhost.
-        if request.headers.get("Origin") != self.origin:
+        origin = request.headers.get("Origin")
+        if not origin or (origin != self.origin and origin not in self.hosted_origins):
             raise web.HTTPForbidden()
-        if self.origin.startswith("http://") and request.host != self.origin[7:]:
+        if origin.startswith("http://") and request.host != self.origin[7:]:
             raise web.HTTPForbidden()
         # aiohttp rejects messages at or above max_msg_size.
         socket = web.WebSocketResponse(compress=False, max_msg_size=FRAME * 4 + 1,
@@ -75,7 +92,7 @@ class Trial:
             await socket.send_json({"ready": RELEASE["sha256"], "seconds": self.seconds})
             sender = asyncio.create_task(self.send_updates(socket, updates))
             try:
-                async with asyncio.timeout(self.seconds + 8):
+                async with asyncio.timeout(self.seconds + PERMISSION_SECONDS + 8):
                     complete = await self.receive(socket, session)
             finally:
                 sender.cancel()
@@ -106,9 +123,10 @@ class Trial:
         # Do not let queued frames outrun a real microphone by more than
         # a short network burst. Never take audio past the package limit.
         loop = asyncio.get_running_loop()
+        message = await socket.receive(timeout=PERMISSION_SECONDS)
         start = loop.time()
         last = False
-        async for message in socket:
+        while not socket.closed:
             if message.type is WSMsgType.TEXT and message.data == "stop":
                 return True
             data = message.data
@@ -120,6 +138,7 @@ class Trial:
                 break
             last = len(samples) < FRAME
             await asyncio.to_thread(session.feed, samples)
+            message = await socket.receive()
         if not socket.closed:
             await socket.close(code=1008)
         return False
@@ -127,18 +146,22 @@ class Trial:
 
 def main():
     cli = argparse.ArgumentParser()
-    cli.add_argument("--port", type=int, default=8716)
+    cli.add_argument("--hosted", action="store_true", help="Serve only the HTTPS trial behind Vercel")
+    cli.add_argument("--port", type=int)
     cli.add_argument("--open", action="store_true", help="Open the local site once the engine is listening")
     cli.add_argument("--origin", help="Exact HTTPS website origin behind a TLS proxy")
     cli.add_argument("--site", type=Path, default=HERE.parent / "out")
     args = cli.parse_args()
-    local = f"http://127.0.0.1:{args.port}"
+    if args.hosted and (args.origin or args.open):
+        cli.error("The hosted service accepts only the configured website origins.")
+    port = args.port or (int(os.environ.get("PORT", 80)) if args.hosted else 8716)
+    local = f"http://127.0.0.1:{port}"
     if args.origin and not args.origin.startswith("https://"):
         cli.error("Remote trials require the HTTPS origin of the website.")
     app = web.Application()
-    trial = Trial(args.origin or local)
+    trial = Trial("https://svara.siddhvasudev.com" if args.hosted else args.origin or local, hosted=args.hosted)
     app.router.add_get("/dictate/" + RELEASE["tag"], trial.handle)
-    if (args.site / "index.html").is_file():
+    if not args.hosted and (args.site / "index.html").is_file():
         async def index(request):
             return web.FileResponse(args.site / "index.html")
 
@@ -150,13 +173,16 @@ def main():
         app.router.add_static("/Svara/", args.site)
 
     def ready(_):
+        if args.hosted:
+            print(f"Svara {RELEASE['tag']} listening on {port}", flush=True)
+            return
         print(f"Svara {RELEASE['tag']} · {local}/Svara/", flush=True)
         if args.open:
             import webbrowser
             webbrowser.open(local + "/Svara/")
 
     try:
-        web.run_app(app, host="127.0.0.1", port=args.port, access_log=None, print=ready,
+        web.run_app(app, host="0.0.0.0" if args.hosted else "127.0.0.1", port=port, access_log=None, print=ready,
                     shutdown_timeout=5)
     finally:
         trial.engine.close()

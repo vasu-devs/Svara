@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "site": { "root": ".", "framework": "nextjs" },
+    "speech": { "root": "trial", "runtime": "container", "entrypoint": "Dockerfile" }
+  },
+  "rewrites": [
+    { "source": "/dictate/(.*)", "destination": { "service": "speech" } },
+    { "source": "/(.*)", "destination": { "service": "site" } }
+  ]
+}

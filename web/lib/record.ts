@@ -55,13 +55,19 @@ export function trialEndpoint() {
       !window.AudioWorkletNode || !window.AudioContext || !window.WebSocket) return;
   const origin = process.env.NEXT_PUBLIC_TRIAL_ORIGIN;
   if (origin?.startsWith("https://")) return origin.replace(/^https:/, "wss:") + "/dictate/" + release.tag;
+  if (location.protocol === "https:") {
+    // Vercel routes this path to the container within the same deployment.
+    // The static GitHub Pages mirror uses the canonical deployment.
+    const host = location.hostname === "vasu-devs.github.io" ? "svara.siddhvasudev.com" : location.host;
+    return "wss://" + host + "/dictate/" + release.tag;
+  }
   if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
     return "ws://" + location.host + "/dictate/" + release.tag;
   }
 }
 
 type Events = {
-  connecting: () => void;
+  permission: () => void;
   started: (stop: () => void, analyser: AnalyserNode, seconds: number) => void;
   update: (text: string) => void;
   finishing: () => void;
@@ -85,13 +91,19 @@ export async function record(endpoint: string, signal: AbortSignal, events: Even
     releaseMic();
     socket?.close();
   }
-  signal.addEventListener("abort", close, { once: true });
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
+  // Ask for a microphone only after the service has loaded the matching release.
+  // A cold service can take longer than an entire short dictation to start.
+  async function microphone(ws: WebSocket) {
+    events.permission();
+    const granted = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, sampleRate: 16000, noiseSuppression: false, autoGainControl: false, echoCancellation: false },
     });
-    signal.throwIfAborted();
-    events.connecting();
+    // Permission may resolve after cancellation, a disconnect or a tab change.
+    if (signal.aborted || ws.readyState !== WebSocket.OPEN) {
+      granted.getTracks().forEach((t) => t.stop());
+      throw new Error("unavailable");
+    }
+    stream = granted;
     let source: MediaStreamAudioSourceNode;
     try {
       source = audio.createMediaStreamSource(stream);
@@ -120,26 +132,38 @@ export async function record(endpoint: string, signal: AbortSignal, events: Even
         input = input.connect(filter);
       }
     }
-    const track = stream.getAudioTracks()[0];
+    return { track: stream.getAudioTracks()[0], input, meter };
+  }
+
+  signal.addEventListener("abort", close, { once: true });
+  try {
+    // Unlock the context inside the user gesture, including on mobile Safari.
+    await audio.resume();
+    signal.throwIfAborted();
     return await new Promise<string>((resolve, reject) => {
       const ws = socket = new WebSocket(endpoint);
-      let started = false, stopping = false, finished = false;
+      let verified = false, started = false, stopping = false, finished = false;
       function deadline(ms: number) {
         clearTimeout(timeout);
         timeout = window.setTimeout(() => reject(new Error("timeout")), ms);
       }
-      deadline(15000);
+      deadline(45000);
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       ws.onclose = (event) => reject(new Error(event.code === 1013 ? "busy" : "unavailable"));
-      ws.onmessage = ({ data }) => {
+      ws.onmessage = async ({ data }) => {
         if (signal.aborted) return;
         try {
           const msg = JSON.parse(data);
           if (started && typeof msg.update === "string") return events.update(msg.update);
           if (finished && typeof msg.final === "string") return resolve(msg.final);
-          if (started || msg.ready !== release.sha256) throw new Error("version");
+          if (verified || msg.ready !== release.sha256) throw new Error("version");
           const seconds = msg.seconds;
           if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 3600) throw new Error("version");
+          verified = true;
+          clearTimeout(timeout);
+          const { track, input, meter } = await microphone(ws);
+          signal.throwIfAborted();
+          if (ws.readyState !== WebSocket.OPEN) throw new Error("unavailable");
           if (track.readyState !== "live") throw new Error("capture");
           started = true;
           const capture = new AudioWorkletNode(audio, "svara-capture", {

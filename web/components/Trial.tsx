@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { record, trialEndpoint } from "@/lib/record";
+import release from "@/trial/release.json";
 import { Glass } from "./Glass";
 
 const example = "Send the report to Alice, sorry, to Bob before lunch.";
@@ -42,17 +43,17 @@ function Microphone() {
 
 export function Trial() {
   const [open, setOpen] = useState(false);
-  const [endpoint, setEndpoint] = useState<string>();
-  useEffect(() => setEndpoint(trialEndpoint()), []);
+  const [endpoint, setEndpoint] = useState<string | null>();
+  useEffect(() => setEndpoint(trialEndpoint() ?? null), []);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">
-        {endpoint ? <><Microphone /> Try in browser</> : <>
+        {endpoint !== null ? <><Microphone /> Try in browser</> : <>
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M4 2 14 8 4 14Z" /></svg>
           Watch demo
         </>}
       </button>
-      {open && <Session endpoint={endpoint} dismiss={() => setOpen(false)} />}
+      {open && <Session endpoint={endpoint ?? undefined} dismiss={() => setOpen(false)} />}
     </>
   );
 }
@@ -130,10 +131,10 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
     const current = new AbortController();
     session.current = current;
     setElapsed(0);
-    setPhase("permission");
+    setPhase("connecting");
     try {
       const final = await record(endpoint, current.signal, {
-        connecting() { setPhase("connecting"); },
+        permission() { setPhase("permission"); },
         started(stop, analyser, seconds) {
           setLimit(seconds);
           stopRecording.current = stop;
@@ -201,7 +202,7 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
         {exampleShown && <p className="original">“{example}”</p>}
         <div className="trial-actions">
           {phase === "ready" && <>
-            {endpoint && <button onClick={listen}><Microphone />{remote ? "Record and send" : "Record"}</button>}
+            {endpoint && <button onClick={listen} aria-describedby="trial-privacy"><Microphone />{remote ? "Record and send" : "Record"}</button>}
             <button onClick={play}>Play example</button>
           </>}
           {phase === "listening" && <button onClick={() => stopRecording.current?.()}>Stop</button>}
@@ -211,12 +212,13 @@ function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void
             {endpoint ? <button onClick={reset}>Start over</button> : <button onClick={play}>Replay</button>}
           </>}
         </div>
-        <p className="trial-note" aria-live="polite">
-          {notice || (phase === "ready" ? (remote
-            ? "This trial sends audio to Svara as you speak. The desktop app runs locally."
+        {notice && <p className="trial-note" role="alert">{notice}</p>}
+        <p id="trial-privacy" className="trial-note" aria-live="polite">
+          {phase === "ready" ? (remote
+            ? <>Up to {release.trialSeconds} seconds. Audio goes to Svara for transcription.<br />We don’t save your audio or text.</>
             : "English · Audio stays on this computer.")
-            : phase === "listening" && limit - elapsed <= 60 ? "Recording stops in " + Math.max(0, limit - elapsed) + " seconds."
-            : phase === "result" ? "Edit or copy your text." : "")}
+            : phase === "listening" && limit - elapsed <= 10 ? "Recording stops in " + Math.max(0, limit - elapsed) + " seconds."
+            : phase === "result" ? "Edit or copy your text." : ""}
         </p>
       </div>
     </dialog>

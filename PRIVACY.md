@@ -1,18 +1,27 @@
 # Privacy in Svara
 
-**Short version:** your voice and your words never leave your machine, there is
-no account, no telemetry, and no server to send anything to. Svara works with
-the network cable unplugged.
+**Desktop app.** Your dictation is processed on your device. After the models
+are installed, you can dictate offline.
 
-This document exists because "it's local" is a claim, and claims should be
-checkable. Below is exactly what Svara reads, what it writes, where, and how to
-turn each of those off.
+**Website trial.** The optional [browser trial](https://svara.siddhvasudev.com/)
+runs the desktop speech engine on Vercel. Choosing **Record and send** starts
+a connection. After you allow microphone access, the page streams up to 60
+seconds of audio over an encrypted WebSocket. The service sends live text
+back to the page. It does not write recordings or transcripts to storage or
+include them in application logs. The hosting platform can receive request
+metadata such as IP addresses, request paths, timing and error codes.
+
+Stop, cancel or close the trial to release the microphone. The result stays
+in the page until you close the dialog or start over. If you select **Copy
+text**, your device manages the clipboard. **Play example** uses prerecorded
+text and never requests your microphone. Use the desktop app for sensitive
+dictation that must stay on your device.
+
+The sections below describe the desktop app.
 
 ---
 
 ## What leaves your computer
-
-Nothing that you dictate. Ever.
 
 Svara opens only these network connections, and each one is optional:
 
@@ -133,24 +142,13 @@ uploading screenshots of your screen to their servers.
 
 ---
 
-## Why Svara has no compliance certification
+## Checking the processing location
 
-SOC 2, ISO 27001 and HIPAA certify **a data processor** — an organisation that
-receives your data, stores it, and must prove it handles it correctly. Zero Data
-Retention agreements bind **subprocessors** who would otherwise keep your data.
-
-Svara is not a processor and has no subprocessors, because your data never
-reaches anyone. There is no server-side to audit. An audit report would be a
-document attesting that an empty room is well guarded.
-
-If your organisation's policy requires software handling sensitive speech to
-either be certified or to not transmit, Svara satisfies the second condition,
-and you can verify it: run it with the network disconnected, or watch it with a
-firewall. That is a stronger guarantee than a certificate, because it is one you
-can check yourself.
-
-The source is AGPL-3.0 and the whole pipeline is in `mywhisper/`. Start at
-`app.py` — audio in, text out, no sockets in between.
+To check the desktop app, install its models and dictate while offline.
+For the website trial, the browser’s network inspector shows the connection
+to `/dictate/` after you choose **Record and send**. The service lives in
+[`web/trial/server.py`](web/trial/server.py). Neither mode makes a compliance
+certification claim.
 
 ---
 

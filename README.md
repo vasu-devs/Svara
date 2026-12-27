@@ -7,11 +7,13 @@
 Talk, change your mind mid-sentence and watch the words change at your cursor.
 The live preview runs locally on Windows, macOS and Linux.
 
-[Website](https://svara.siddhvasudev.com/) · [Download the desktop preview](https://github.com/vasu-devs/Svara/releases/tag/v0.9.1-desktop) · [Report an issue](https://github.com/vasu-devs/Svara/issues)
+[Try in browser](https://svara.siddhvasudev.com/) · [Download the desktop preview](https://github.com/vasu-devs/Svara/releases/tag/v0.9.1-desktop) · [Report an issue](https://github.com/vasu-devs/Svara/issues)
 
 </div>
 
 ## Live dictation
+
+To try Svara without installing it, choose **Try in browser → Record and send** on the [website](https://svara.siddhvasudev.com/). Allow microphone access and speak for up to a minute. The website sends audio to Svara’s server and shows live text. The service saves no recordings or transcripts. The desktop app processes dictation locally.
 
 | Platform | Download | Shortcut |
 | --- | --- | --- |
@@ -608,10 +610,9 @@ web/                  the Next.js marketing site (Vercel + GitHub Pages)
 
 ## Privacy
 
-Nothing you dictate leaves your machine — see [`PRIVACY.md`](PRIVACY.md) for the
-complete accounting: every file Svara writes, every network connection it can
-open (a model download, an update check, and your own local LLM), and why it
-carries no compliance certification (there is no processor to certify).
+Desktop dictation stays on your computer. The optional browser trial sends
+microphone audio to the hosted speech engine. [Privacy in Svara](PRIVACY.md)
+describes each mode.
 
 Two things worth knowing here:
 
@@ -642,19 +643,15 @@ Two things worth knowing here:
 
 ## The website
 
-The marketing site lives in [`web/`](web/) — a **Next.js 16 + React 19** app with
-one plain page: what Svara does, a replay of the Linux engine correcting a
-sentence, and how to install it. It deploys to **Vercel** (set the root directory to
-`web/`) and is mirrored to **GitHub Pages** at
-https://vasu-devs.github.io/Svara/ via the
-[`Deploy site to GitHub Pages`](.github/workflows/deploy.yml) Actions workflow,
-which builds `web/` on every push to `main`.
+The [website](web/) runs Next.js and a separate speech service on Vercel.
+The browser sends audio only after the visitor selects **Record and send**
+and grants permission. See the [web guide](web/README.md) for the release
+checks, the static GitHub Pages mirror and deployment steps.
 
 ## Contributing
 
 Issues and pull requests are welcome. If you are filing a bug, `run.bat --doctor`
-output and your `config.yaml` help a lot. If you are adding a feature, keep the
-"nothing leaves the machine" guarantee intact.
+output and your `config.yaml` help a lot. If you add a feature, keep desktop dictation local.
 
 ## License
 

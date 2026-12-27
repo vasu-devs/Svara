@@ -37,8 +37,8 @@ export default function Page() {
           <h1>Svara</h1>
           <p>Voice typing that fixes itself.</p>
           <div className={styles.actions}>
-            <Download base={DOWNLOAD} />
             <Trial />
+            <Download base={DOWNLOAD} />
           </div>
         </div>
         <Plate />

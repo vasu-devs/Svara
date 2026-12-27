@@ -4,13 +4,15 @@ The homepage and `/sand` share the same interactive plate. Ultramarine is the de
 
 ## Try in browser
 
-The live trial runs the Linux package named in `trial/release.json`. All download buttons use that release tag. Setup verifies the package against the release asset’s SHA-256 before extracting it. The page checks the same digest before it sends the first sample. When changing the tag, update the asset and digest together, run the comparison below and rebuild the site.
+Open the [Svara website](https://svara.siddhvasudev.com/), choose **Try in browser → Record and send**, allow microphone access and start speaking when **Listening** appears. The service runs the desktop recognizer and cleanup models on Vercel. Visitors need no installer, model download, account or local server. The web trial accepts up to one minute of English speech per recording. The installed app handles dictation on the user's machine.
 
-**Record** streams mono 16 kHz Float32 in 100 ms blocks. The bundled `LiveBackend` handles PCM conversion, live Parakeet recognition, silence filtering, the cleanup model, spoken repairs and punctuation. The trial shows both provisional and final text from that backend. It reads the recording limit from the package settings. **Stop** releases the microphone, finishes the current session and leaves the result editable. **Copy text** copies the edited result. Closing the trial, cancelling or hiding the tab ends the capture.
+The live trial runs the Linux package named in `trial/release.json`. All download buttons use that release tag. Setup verifies the package against the release asset’s SHA-256 before extracting it. The page checks the same digest before requesting a microphone. When changing the tag, update the asset and digest together, run the comparison below and rebuild the site.
+
+**Record** streams mono 16 kHz Float32 in 100 ms blocks. The bundled `LiveBackend` handles PCM conversion, live Parakeet recognition, silence filtering, the cleanup model, spoken repairs and punctuation. The trial shows both provisional and final text from that backend. The hosted trial caps the package limit at the number of seconds in `trial/release.json`. **Stop** releases the microphone, finishes the current session and leaves the result editable. **Copy text** copies the edited result. Closing the trial, cancelling or hiding the tab ends the capture.
 
 The browser controls the microphone and shows the result in the page. Desktop shortcuts, output to other apps and personal dictionary changes remain on the desktop. Different capture devices, input timing and acceleration can affect recognition. The packaged `--check` forces CPU recognition. The trial and its comparison use the default automatic setting.
 
-### Local run
+### Local development
 
 On Linux x64 use Python 3.11+, bsdtar and uv. From `web/` run
 
@@ -28,9 +30,11 @@ Open [the trial](http://127.0.0.1:8716/Svara/) and choose **Try in browser**, th
 
 ### Hosted trial
 
-A static site alone offers **Watch demo**, which replays text and timings captured with this release. No microphone is requested during the replay. There is no alternative speech model.
+[Vercel Services](https://vercel.com/docs/services) routes `/dictate/*` to the container and the remaining paths to Next.js. Both ship together. The container verifies the official Linux archive, stages the desktop runtime and downloads the pinned Parakeet, Silero and cleanup files at build time. The files stay on the service. Update the model pins in `trial/models.py` when changing the engine. Enable [large functions](https://vercel.com/docs/functions/limitations#large-functions) with `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` for the build on older projects.
 
-For live recording on a hosted site, run the native service behind a TLS proxy handling the WebSocket path `/dictate/<release tag>`. Start the service with `--origin https://your-website.example` for the exact allowed web origin and set `NEXT_PUBLIC_TRIAL_ORIGIN=https://your-trial.example` at site build time. Use origins without trailing slashes. The page discloses that the trial sends audio to the service before the user selects **Record and send**. Hosted audio leaves the visitor's computer. The installed app processes locally. Keep audio and transcripts out of proxy logs. Limit connection attempts at the proxy and plan capacity before exposing a public service. A busy instance declines a second session.
+A [WebSocket](https://vercel.com/docs/functions/websockets) connects a recording to one service instance. A cold start can take several seconds. Once the engine is ready, the browser has 30 seconds to grant permission. The service validates website origins and audio frame size, duration and pace. Each instance handles one recording at a time. A busy instance returns a retry message. The service does not store recordings or text, and access logging is off in the handler. Keep payloads out of any logging you add. Usage draws on the project’s compute allowances.
+
+The live site uses its own secure origin. The GitHub Pages mirror at `vasu-devs.github.io` uses the canonical Svara domain. A custom HTTPS speech origin can be set at build time with `NEXT_PUBLIC_TRIAL_ORIGIN` and the exact frontend origin on the server via `--origin`. Browsers without secure microphone support can still use the clearly labeled replay.
 
 ## How it works
 
@@ -46,10 +50,12 @@ The site uses Next.js 16, React 19 and Node.js 20.9 or later. The visits API is 
 
 ## Check before publishing
 
+With Playwright for Python and Chromium installed, run `python3 trial/check_site.py` from `web/` to check the published site. The test uses a clean profile and the repository’s public short benchmark as a simulated microphone. It exercises the hosted engine, the microphone indicator, live text, final text and the clipboard. It fails on an installer or model request and on calls to a local speech service. Use `--site https://...` to check a different public Svara deployment.
+
 - Check both routes at phone and desktop widths. Test the theme switch and reload, drag, tap, keyboard navigation, reduced motion, Canvas 2D and a full pattern cycle.
 - Check **See it work**, replay, both sand margins during scroll, the six desktop downloads, setup instructions and the Linux copy button.
 - Check that opening the dialog requests no microphone. Record a self-correction, edit and copy the result, then start over. Test silence, permission denial, a busy trial, mismatched release, cancellation and rapid restart. Check microphone release on every exit path.
-- Check a static build without the service. Only the labeled replay should be offered.
+- In a fresh profile on the hosted deployment, verify the mic stays closed until the service is ready. Confirm there is no request to localhost, a desktop download, or a speech model. Test delayed permission and a refused connection. Verify the replay makes no speech connection.
 
 ## Develop
 
