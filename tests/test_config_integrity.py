@@ -130,6 +130,10 @@ class TestCiDependencies(unittest.TestCase):
                 "sounddevice": "sounddevice", "tqdm": "tqdm",
                 "comtypes": "comtypes"}
 
+    # Required by the Mac app and exercised in the desktop packaging job.
+    MAC_REQUIRED = {"Quartz": "pyobjc-framework-Quartz", "AppKit": "pyobjc-framework-Cocoa",
+                    "ApplicationServices": "pyobjc-framework-ApplicationServices"}
+
     # Imported behind try/except and genuinely optional: the app degrades on
     # purpose without them and the tests mock them, so CI must NOT install
     # them (they are large, and installing them would hide the degrade paths).
@@ -166,13 +170,13 @@ class TestCiDependencies(unittest.TestCase):
                 "soundcard"}
 
     def _imports_anywhere(self) -> dict[str, set[str]]:
-        """Every module imported under mywhisper/ and tests/, at ANY
+        """Every module imported under mywhisper/, desktop/ and tests/, at ANY
         indentation. The previous version of this guard only knew about a
         hand-written list, which is precisely how comtypes stayed undeclared
         while three separate features depended on it."""
         import ast
         found: dict[str, set[str]] = {}
-        for folder in ("mywhisper", "tests"):
+        for folder in ("mywhisper", "desktop", "tests"):
             for path in (ROOT / folder).rglob("*.py"):
                 try:
                     tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
@@ -196,8 +200,8 @@ class TestCiDependencies(unittest.TestCase):
         optional. Silence is what let comtypes ship undeclared: every call
         site caught the ImportError, so the app just quietly lost the Start
         Menu shortcut instead of failing."""
-        local = {"mywhisper", "tests", "app_entry"}
-        known = set(self.REQUIRED) | self.OPTIONAL | local
+        local = {"mywhisper", "desktop", "tests", "app_entry"}
+        known = set(self.REQUIRED) | set(self.MAC_REQUIRED) | self.OPTIONAL | local
         unclassified = {
             mod: sorted(files)[:3]
             for mod, files in self._imports_anywhere().items()
@@ -208,6 +212,14 @@ class TestCiDependencies(unittest.TestCase):
             f"undeclared third-party imports: {unclassified}. Add each to "
             "REQUIRED (and to requirements.txt + tests.yml) if the feature "
             "must work, or to OPTIONAL if it degrades on purpose.")
+
+    def test_macos_frameworks_are_declared_for_the_desktop_job(self):
+        requirements = (ROOT / "desktop" / "requirements.txt").read_text(encoding="utf-8")
+        for package in self.MAC_REQUIRED.values():
+            self.assertIn(f'{package} ; sys_platform == "darwin"', requirements.splitlines())
+        workflow = ROOT / ".github" / "workflows" / "desktop.yml"
+        if workflow.is_file():
+            self.assertIn("pip install -r desktop/requirements.txt", workflow.read_text(encoding="utf-8"))
 
     def test_required_packages_are_in_requirements(self):
         # CI installing it is not enough: users install from requirements.txt.
