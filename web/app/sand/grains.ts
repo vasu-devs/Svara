@@ -177,7 +177,7 @@ export function attach(canvas: HTMLCanvasElement) {
 
   let w = 0, h = 0, gutter = 0, spread = 0;
   let mode = 0, frame = 0, resizing = 0;
-  let clock = 0, wordAt = -Infinity, movedAt = -Infinity;
+  let clock = 0, startedAt = -Infinity, movedAt = -Infinity;
   let sand: ReturnType<typeof createSand>;
   let stroke: Stroke | null = null;
   let settleUntil = 0;
@@ -276,11 +276,10 @@ export function attach(canvas: HTMLCanvasElement) {
     previous = now;
     if (cycle) clock += delta / 1000;
     if (moving) advance(delta);
-    const pulse = !cycle ? 1 : clamp((now - wordAt) / 580);
-    const beat = Math.sin(pulse * Math.PI) * (1 - pulse);
+    const replayMs = cycle ? now - startedAt : Infinity;
     // Bound the integrator step after a slow frame or a tab switch.
     const dt = moving || settling ? Math.min(0.04, delta / 1000) : 0;
-    const count = sand.step({ blend, seconds: clock, travel, spread, gutter, beat, dt, stroke, moving });
+    const count = sand.step({ blend, seconds: clock, travel, spread, gutter, replayMs, dt, stroke, moving });
     if (stroke) {
       stroke.x += stroke.dx;
       stroke.y += stroke.dy;
@@ -307,7 +306,7 @@ export function attach(canvas: HTMLCanvasElement) {
     blend.fill(0);
     blend[mode] = 1;
     clock = 0;
-    wordAt = -Infinity;
+    startedAt = -Infinity;
     sand?.reset();
     transition((mode + 1) % patternCount, false);
     cancel();
@@ -410,9 +409,9 @@ export function attach(canvas: HTMLCanvasElement) {
     tap = undefined;
     leave();
   }
-  function word() {
-    if (!playing || window.scrollY > h * 1.7 || window.scrollY < h * 0.42 || reduced.matches) return;
-    wordAt = performance.now();
+  function replay(event: Event) {
+    if (!playing || reduced.matches) return;
+    startedAt = (event as CustomEvent<number>).detail;
     schedule();
   }
   const observe = new ResizeObserver(() => {
@@ -427,7 +426,7 @@ export function attach(canvas: HTMLCanvasElement) {
   window.addEventListener("pointercancel", cancel, options);
   window.addEventListener("scroll", cancel, options);
   window.addEventListener("blur", cancel, options);
-  window.addEventListener("svara:word", word, options);
+  window.addEventListener("svara:play", replay, options);
   document.documentElement.addEventListener("pointerleave", cancel, options);
   canvas.addEventListener("webglcontextrestored", schedule, options);
   reduced.addEventListener("change", settle, options);

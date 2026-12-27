@@ -1,3 +1,5 @@
+import { phraseMs, pressure, travelMs } from "../../components/voice";
+
 // Distances are in CSS pixels and time is in seconds on both rendering paths.
 export type Stroke = { x: number; y: number; dx: number; dy: number };
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -10,7 +12,7 @@ type Frame = {
   travel: number;
   spread: number;
   gutter: number;
-  beat: number;
+  replayMs: number;
   dt: number;
   stroke: Stroke | null;
   moving: boolean;
@@ -32,6 +34,7 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
   const positions = new Float32Array(3 * count);
   const lighting = new Uint8Array(2 * count);
   const state = new Float32Array(4 * count);
+  const arrivals = new Float32Array(256);
   const disturbed = new Uint8Array(count);
 
   // A shared height field avoids comparing every grain with every other grain.
@@ -64,7 +67,7 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
     }
   }
 
-  function step({ blend, seconds, travel, spread, gutter, beat, dt, stroke, moving }: Frame) {
+  function step({ blend, seconds, travel, spread, gutter, replayMs, dt, stroke, moving }: Frame) {
     const scroll = h * travel;
     const drift = seconds * 0.21;
     const wind = Math.cos(seconds * 0.46);
@@ -80,6 +83,15 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
     const reveal = smooth(clamp((travel - 0.5) / 0.42));
     density.fill(0);
 
+    // Each margin carries the same pulse as the transcript. Sample the
+    // propagation delay once per distance band instead of once per grain.
+    const sounding = edges && replayMs < phraseMs + travelMs;
+    if (sounding) {
+      for (let i = 0; i < arrivals.length; i++) {
+        arrivals[i] = pressure(replayMs - travelMs * i / (arrivals.length - 1));
+      }
+    }
+
     // A shallow dune on each side. Cluster grains at the crest and let a few
     // trail down the slope. The two crests turn at different heights.
     for (let i = 0, k = 0; i < edges; i++, k += 3) {
@@ -90,7 +102,8 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
       const crest = 0.24 + 0.22 * Math.sin(u - 1.9) + 0.086 * Math.sin(2.1 * u + 0.6);
       const slope = 2 * seed - 1;
       const fan = 0.17 + 0.11 * Math.cos(1.7 * u - bankPhase);
-      const depth = width * (crest + fan * slope * Math.abs(slope) + 0.016 * beat);
+      const beat = sounding ? arrivals[Math.floor(Math.abs(y * 2 - 1) * (arrivals.length - 1))] : 0;
+      const depth = width * (crest + fan * slope * Math.abs(slope) + 0.068 * beat);
       const px = (left ? depth : w - depth) + state[i * 4];
       const py = y * h + 3.5 * Math.sin(4 * u + 13 * seed) + state[i * 4 + 1];
       const fade = smooth(clamp((width * 0.86 - Math.min(px, w - px)) / (width * 0.32)));

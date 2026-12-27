@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { VoiceWave } from "./VoiceWave";
+import { LEAD_IN } from "./voice";
 
 const SAID = "Send the report to Alice, sorry, to Bob before lunch.";
 const FINAL = "Send the report to Bob before lunch.";
@@ -21,10 +23,10 @@ const UPDATES: [number, string, string][] = [
   [4309, "Send the report to Bob ", "before lunch"],
   [4907, FINAL, ""],
 ];
-const LEAD_IN = 700; // the recording opens with a little silence; skip most of it
 
 export function Demo() {
   const [[settled, moving], setText] = useState<[string, string]>([FINAL, ""]);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const root = useRef<HTMLButtonElement>(null);
   const timers = useRef<number[]>([]);
   const corrected = (settled + moving).startsWith("Send the report to Bob");
@@ -35,11 +37,13 @@ export function Demo() {
 
   function play() {
     stop();
+    const start = performance.now();
+    setStartedAt(start);
+    window.dispatchEvent(new CustomEvent("svara:play", { detail: start }));
     setText(["", ""]);
     timers.current = UPDATES.map(([ms, a, b]) =>
       window.setTimeout(() => {
         setText([a, b]);
-        window.dispatchEvent(new Event("svara:word"));
       }, ms - LEAD_IN),
     );
   }
@@ -72,6 +76,7 @@ export function Demo() {
         “Send the report to <span className={corrected ? "corrected" : undefined}>Alice, sorry, to</span> Bob
         before lunch.”
       </span>
+      <VoiceWave startedAt={startedAt} />
       <span className="label">
         Svara types
         <span className="replay">

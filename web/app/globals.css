@@ -130,6 +130,13 @@ p { color: var(--muted); text-wrap: pretty; }
   letter-spacing: -.01em;
 }
 .replay { display: inline-flex; color: var(--accent); align-items: center; gap: .42em; min-height: 44px; }
+.voice-wave {
+  display: block;
+  width: 100%;
+  height: clamp(58px, 9svh, 94px);
+  margin: -.25em 0 .6em;
+  pointer-events: none;
+}
 .demo:hover .replay { color: var(--ink); }
 .said, .typed {
   display: block;
