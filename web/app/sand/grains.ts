@@ -21,10 +21,6 @@ const modes = [
   [3, 6, -1],
 ];
 const patternCount = modes.length;
-// Canvas 2D reads RGBA bytes. Pack one word per grain in native byte order.
-function pixel(rgb: number) {
-  return new Uint32Array(new Uint8Array([rgb >>> 16, rgb >>> 8, rgb, 255]).buffer)[0];
-}
 // One ordered screen for both drawing paths, anchored in device pixels.
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 // Keep the ordered dither between grains without turning their centres to haze.
@@ -69,8 +65,8 @@ function pattern(w: number, h: number, n: number, mode: number) {
         + sign * Math.cos(x * factor * k) * Math.cos(y * factor * m);
       const r2 = (x / tx) ** 2 + (y / ty) ** 2;
       const title = clamp((r2 - 0.78) * 2.55);
-      const left = corner(px, y > 0 ? 64 : 95, edge);
-      const right = corner(w - px, y > 0 ? 104 : 36, edge);
+      const left = y > 0 ? corner(px, 139, edge) : 1;
+      const right = y > 0 ? corner(w - px, w > 600 ? 168 : 38, edge) : 1;
       const center = y > 0 || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110, edge);
       const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.085 / (1 + 25 * amplitude * amplitude);
       const density = 0.0038 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2);
@@ -142,17 +138,20 @@ void main() {
 export function attach(canvas: HTMLCanvasElement) {
   const story = document.querySelector<HTMLElement>(".story")!;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
-  const renderer = gl && new WebGLRenderer({ canvas, context: gl, alpha: false, antialias: false });
+  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, powerPreference: "low-power" });
+  const renderer = gl && new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: false });
   const fallback = gl ? null : canvas.getContext("2d");
   canvas.dataset.motion = renderer ? "webgl" : "2d";
   // WebGL and Canvas 2D use the same sRGB hex values as the page.
-  const style = getComputedStyle(canvas);
-  const swatch = (name: string) => new Color(style.getPropertyValue(name).trim());
-  const ground = swatch("--ground").getHex();
-  const low = swatch("--grain-low").convertLinearToSRGB();
-  const high = swatch("--grain-high").convertLinearToSRGB();
-  renderer?.setClearColor(ground);
+  const low = new Color();
+  const high = new Color();
+  renderer?.setClearAlpha(0);
+  function recolor() {
+    const style = getComputedStyle(canvas);
+    low.set(style.getPropertyValue("--grain-low").trim()).convertLinearToSRGB();
+    high.set(style.getPropertyValue("--grain-high").trim()).convertLinearToSRGB();
+    schedule();
+  }
 
   const blend = new Float32Array([1, 0, 0, 0]);
   const uniforms = {
@@ -215,13 +214,12 @@ export function attach(canvas: HTMLCanvasElement) {
   // calls and fill style changes make the software path slow during a swipe.
   let image: ImageData | undefined;
   let pixels: Uint32Array | undefined;
-  const background = pixel(ground);
-  function drawFlat() {
+  function drawFlat(count: number) {
     if (!fallback || !image || !pixels) return;
-    pixels.fill(background);
+    pixels.fill(0);
     const { width, height, data: rgba } = image;
     const { positions, lighting } = sand;
-    for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+    for (let i = 0, j = 0; i < count * 3; i += 3, j += 2) {
       const opacity = lighting[j + 1] / 255;
       if (!opacity) continue;
       const px = positions[i] * width / w;
@@ -242,9 +240,13 @@ export function attach(canvas: HTMLCanvasElement) {
           const green = 255 * (low.g + (high.g - low.g) * tone);
           const blue = 255 * (low.b + (high.b - low.b) * tone);
           const k = (row * width + col) * 4;
-          rgba[k] += (red - rgba[k]) * alpha;
-          rgba[k + 1] += (green - rgba[k + 1]) * alpha;
-          rgba[k + 2] += (blue - rgba[k + 2]) * alpha;
+          // ImageData stores straight alpha. Leave the paper between grains clear.
+          const combined = alpha + (1 - alpha) * (rgba[k + 3] / 255);
+          const weight = alpha / combined;
+          rgba[k] += (red - rgba[k]) * weight;
+          rgba[k + 1] += (green - rgba[k + 1]) * weight;
+          rgba[k + 2] += (blue - rgba[k + 2]) * weight;
+          rgba[k + 3] = combined * 255;
         }
       }
     }
@@ -260,8 +262,9 @@ export function attach(canvas: HTMLCanvasElement) {
     if (document.hidden || !w || !h) return;
     const still = reduced.matches;
     const travel = Math.max(0, window.scrollY / h);
-    const t = clamp(travel / 0.68);
-    spread = still ? Number(travel > 0.42) : t * t * (3 - 2 * t);
+    // Finish fading the opening just before the first line reaches the top.
+    const t = clamp(travel / 0.92);
+    spread = t * t * (3 - 2 * t);
     const cycle = !still && playing;
     const moving = cycle || stepWhilePaused;
     const settling = !still && now < settleUntil;
@@ -277,17 +280,23 @@ export function attach(canvas: HTMLCanvasElement) {
     const beat = Math.sin(pulse * Math.PI) * (1 - pulse);
     // Bound the integrator step after a slow frame or a tab switch.
     const dt = moving || settling ? Math.min(0.04, delta / 1000) : 0;
-    sand.step({ blend, seconds: clock, travel: still ? 0 : travel, spread, gutter, beat, dt, stroke, moving });
+    const count = sand.step({ blend, seconds: clock, travel, spread, gutter, beat, dt, stroke, moving });
     if (stroke) {
       stroke.x += stroke.dx;
       stroke.y += stroke.dy;
       stroke.dx = stroke.dy = 0;
     }
     if (renderer) {
-      points.geometry.attributes.position.needsUpdate = true;
-      points.geometry.attributes.lighting.needsUpdate = true;
+      // Below the cover, upload and draw only the grains in the margins.
+      points.geometry.setDrawRange(0, count);
+      for (const name of ["position", "lighting"]) {
+        const attribute = points.geometry.getAttribute(name) as BufferAttribute;
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, count * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
       renderer.render(scene, camera);
-    } else drawFlat();
+    } else drawFlat(count);
     if (moving || settling) schedule();
     // Keep the displaced grains awake across a long, stationary hover. They
     // need to finish settling when the pointer eventually leaves.
@@ -312,8 +321,9 @@ export function attach(canvas: HTMLCanvasElement) {
     schedule();
   }
 
-  function play(value: boolean) {
-    playing = value;
+  function toggleMotion() {
+    if (reduced.matches) return;
+    playing = !playing;
     stepWhilePaused = false;
     previous = performance.now();
     schedule();
@@ -426,7 +436,8 @@ export function attach(canvas: HTMLCanvasElement) {
   observe.observe(canvas);
   return {
     change,
-    play,
+    recolor,
+    toggleMotion,
     dispose() {
       events.abort();
       clearTimeout(resizing);

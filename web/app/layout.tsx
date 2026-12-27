@@ -35,13 +35,24 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  colorScheme: "dark",
-  themeColor: "#101010",
+  colorScheme: "dark light",
+  themeColor: "#1b1a19",
 };
+
+// Apply the preferred surface before the page paints, including on static exports.
+const initialTheme = `(() => {
+  let theme;
+  try { theme = localStorage.getItem("svara-theme"); } catch {}
+  document.documentElement.dataset.theme = theme === "light" || theme === "dark"
+    ? theme : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${display.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: initialTheme }} />
+      </head>
       <body>{children}</body>
     </html>
   );

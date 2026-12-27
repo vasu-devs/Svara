@@ -1,5 +1,8 @@
 :root {
-  --ground: #101010;
+  color-scheme: dark;
+  --ground: #1b1a19;
+  --glow: #79583942;
+  --shade: #100f0d55;
   --ink: #f8f8f8;
   --accent: #c4c4c4;
   --grain-low: #a05c16;
@@ -13,10 +16,35 @@
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #faf8f3;
+  --glow: #eac98642;
+  --shade: #c3b8a726;
+  --ink: #21211f;
+  --accent: #79501a;
+  --grain-low: #854105;
+  --grain-high: #eab44d;
+}
 /* Alternate inks for comparing the same moving plate via ?palette=. */
 :root[data-palette="silver"] {
   --grain-low: #383838;
   --grain-high: #ffffff;
+  --ground: #191919;
+  --glow: #96969621;
+  --shade: #7070700d;
+}
+:root[data-palette="silver"][data-theme="light"] {
+  --ground: #f8f8f8;
+  --ink: #202020;
+  --grain-low: #333333;
+  --grain-high: #b2b2b2;
+  --accent: #555;
+}
+:root:is([data-palette="cobalt"], [data-palette="paper"], [data-palette="ember"], [data-palette="citron"]) {
+  --glow: transparent;
+  --shade: transparent;
+  color-scheme: dark;
 }
 :root[data-palette="cobalt"] {
   --ground: #172cc0;
@@ -26,6 +54,7 @@
   --grain-high: #fff2d4;
 }
 :root[data-palette="paper"] {
+  color-scheme: light;
   --ground: #f2f2f2;
   --ink: #171717;
   --accent: #515151;
@@ -49,6 +78,17 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* Starting a stroke in the sand must not select a nearby line of text. */
 main { isolation: isolate; user-select: none; }
+main::before {
+  content: "";
+  position: fixed;
+  z-index: -2;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 44% 76% at -3% 24%, var(--glow), transparent),
+    radial-gradient(ellipse 46% 80% at 103% 77%, var(--glow), transparent),
+    linear-gradient(148deg, var(--shade), transparent 42% 60%, var(--shade));
+}
 button {
   font: inherit;
   text-align: inherit;
@@ -71,15 +111,6 @@ a:hover, .copy:hover { color: var(--accent); }
   padding-bottom: clamp(48px, 9svh, 116px);
   font-size: clamp(17px, 1.4vw, 20px);
   letter-spacing: -.021em;
-}
-/* The reading column stays clear even halfway through the opening gesture. */
-.story::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 3em 0 0;
-  background: var(--ground);
-  box-shadow: 0 0 18px 5px var(--ground);
 }
 section { padding-top: clamp(68px, 12svh, 142px); }
 h2 { font-family: var(--font-display), serif; font-weight: 455; font-size: clamp(52px, 6.5vw, 96px); line-height: 1.04; letter-spacing: -.032em; }

@@ -33,8 +33,6 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
   const lighting = new Uint8Array(2 * count);
   const state = new Float32Array(4 * count);
   const disturbed = new Uint8Array(count);
-  const rowBend = new Float32Array(h + 1);
-  const colLift = new Float32Array(w + 1);
 
   // A shared height field avoids comparing every grain with every other grain.
   // Reserve a border for the slope stencil and for points crossing the frame.
@@ -67,48 +65,51 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
   }
 
   function step({ blend, seconds, travel, spread, gutter, beat, dt, stroke, moving }: Frame) {
-    const offset = Math.min(0.76 * half, w * 0.36);
-    const compress = Math.max(0.46, Math.min(1.05, (gutter * 1.25) / half));
-    const parting = 4 * spread * (1 - spread);
-    const scroll = h * travel * (1 - smooth(clamp((travel - 0.18) / 0.5)));
-    const edgeFade = smooth(clamp((spread - 0.7) / 0.3));
+    const scroll = h * travel;
     const drift = seconds * 0.21;
     const wind = Math.cos(seconds * 0.46);
     const gust = Math.min(11, half * 0.028) * clamp(seconds * 2);
-    const jitter = half * (0.13 * parting + 0.016 * beat);
-    // Evaluate the shared flow once per row/column, even on a dense plate.
-    for (let i = 0; i <= h; i++) {
-      const y = (i - h / 2) / half;
-      const bend = 0.12 * Math.sin(4 * y + travel + drift) + 0.07 * Math.cos(8 * y - travel - drift);
-      rowBend[i] = mix(0.014 * Math.sin(5 * y) * Math.sin(drift), bend, spread);
-    }
-    for (let i = 0; i <= w; i++) {
-      const x = (i - w / 2) / half;
-      const side = Math.max(-1, Math.min(1, 3 * x));
-      const lift = 0.09 * Math.sin(5 * x + travel + drift) + 0.15 * Math.sin(travel + side + drift * 0.55);
-      colLift[i] = half * (0.014 * Math.sin(5 * x) * Math.sin(drift * 0.79) + spread * lift);
+    const bend = 0.014 * half * Math.sin(drift);
+    const lift = 0.014 * half * Math.sin(drift * 0.79);
+    const width = Math.min(gutter, 386);
+    // Samples are ordered by angle. The first eighth is above the midline,
+    // so those slots are free once the top half has scrolled off screen.
+    const edges = travel > 0.5 ? Math.min(Math.floor(count / 8), Math.round(3 * h + width * h * 0.054)) : 0;
+    const visible = spread === 1 ? edges : count;
+    const bankPhase = 0.86 * travel + drift * 0.57;
+    const reveal = smooth(clamp((travel - 0.5) / 0.42));
+    density.fill(0);
+
+    // A shallow dune on each side. Cluster grains at the crest and let a few
+    // trail down the slope. The two crests turn at different heights.
+    for (let i = 0, k = 0; i < edges; i++, k += 3) {
+      const left = (i & 1) === 0;
+      const seed = a[k + 2];
+      const y = (i + seed) / edges;
+      const u = (left ? y : 1 - y) * 5.6 + bankPhase * (left ? 1 : 0.78);
+      const crest = 0.24 + 0.22 * Math.sin(u - 1.9) + 0.086 * Math.sin(2.1 * u + 0.6);
+      const slope = 2 * seed - 1;
+      const fan = 0.17 + 0.11 * Math.cos(1.7 * u - bankPhase);
+      const depth = width * (crest + fan * slope * Math.abs(slope) + 0.016 * beat);
+      const px = (left ? depth : w - depth) + state[i * 4];
+      const py = y * h + 3.5 * Math.sin(4 * u + 13 * seed) + state[i * 4 + 1];
+      const fade = smooth(clamp((width * 0.86 - Math.min(px, w - px)) / (width * 0.32)));
+      place(i, px, py, seed, reveal * fade * (0.63 - 0.36 * slope * slope));
     }
 
-    // Part the plate toward the margins on scroll. Crop the far lobes
-    // instead of squeezing every grain into the reading column's edges.
-    density.fill(0);
-    for (let i = 0, k = 0, p = 0; i < count; i++, k += 3, p += 4) {
-      const x = half * (a[k] * blend[0] + b[k] * blend[1] + c[k] * blend[2] + d[k] * blend[3]);
-      const y = -half * (a[k + 1] * blend[0] + b[k + 1] * blend[1] + c[k + 1] * blend[2] + d[k + 1] * blend[3]);
+    // Follow the title at native scroll speed and feather the bottom of the
+    // pattern before the transcript comes into view.
+    const feather = clamp(travel * 6);
+    const scale = half * (1 + 0.15 * spread);
+    for (let i = edges, k = 3 * edges, p = 4 * edges; i < visible; i++, k += 3, p += 4) {
+      const x = a[k] * blend[0] + b[k] * blend[1] + c[k] * blend[2] + d[k] * blend[3];
+      const y = -(a[k + 1] * blend[0] + b[k + 1] * blend[1] + c[k + 1] * blend[2] + d[k + 1] * blend[3]);
       const r = a[k + 2];
-      const side = x < 0 ? -1 : 1;
-      const row = Math.max(0, Math.min(h, h / 2 + y));
-      const col = Math.max(0, Math.min(w, w / 2 + x));
-      const row0 = Math.floor(row), col0 = Math.floor(col);
-      const bend = mix(rowBend[row0], rowBend[Math.ceil(row)], row - row0);
-      const lift = mix(colLift[col0], colLift[Math.ceil(col)], col - col0);
-      const bank = gutter * (0.78 + bend) - (Math.abs(x) - offset) * compress;
-      const part = clamp(spread + parting * (r - 0.5) * 0.55);
       // A few lighter grains lift, travel downwind, then settle. Keep flight
       // on the plate clock so a paused stroke returns to the exact frozen gust.
       let liftX = 0, liftY = 0;
       if (r < 0.46 && gust) {
-        const cycle = seconds * (0.29 + r * 0.46) + 77 * r + (y + h / 2) / (half * 3);
+        const cycle = seconds * (0.29 + r * 0.46) + 77 * r + (y + h / (2 * half)) / 3;
         const phase = (cycle - Math.floor(cycle)) * 5;
         if (phase < 1) {
           const arc = 4 * phase * (1 - phase);
@@ -117,15 +118,19 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
           liftY = hop * (1.6 * phase - 1.28);
         }
       }
-      const px = w / 2 + mix(x + half * bend * (1 - spread), side * (w / 2 - bank), part)
-        + state[p] + liftX + jitter * (r - 0.5);
-      const py = h / 2 + y * (1 + 0.19 * part) + lift - scroll
-        + state[p + 1] + liftY + jitter * (r * 63.7 - Math.floor(r * 63.7) - 0.5);
+      const px = w / 2 + scale * x + bend * Math.sin(5 * y) + state[p] + liftX;
+      const py = h / 2 + half * y - scroll + lift * Math.sin(5 * x) + state[p + 1] + liftY;
+      const fade = smooth(clamp((h - scroll - py) / (h * 0.22)));
+      const opacity = 1 - smooth(clamp(spread * 1.55 - 0.55 * r));
+      place(i, px, py, r, opacity * mix(1, fade, feather));
+    }
+
+    function place(i: number, px: number, py: number, seed: number, opacity: number) {
+      const k = i * 3, p = i * 4;
       positions[k] = px;
       positions[k + 1] = py;
-      positions[k + 2] = r;
-      const depth = Math.min(px, w - px);
-      if (depth < -4 || py < -4 || py > h + 4 || (spread === 1 && depth >= gutter)) {
+      positions[k + 2] = seed;
+      if (px < -4 || px > w + 4 || py < -4 || py > h + 4 || opacity < 1 / 255) {
         lighting[2 * i + 1] = 0;
         // A grain pushed beyond the viewport must still be able to return.
         if (dt && (moving || disturbed[i])) {
@@ -133,13 +138,9 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
           state[p + 1] *= 1 - 8 * dt;
           state[p + 2] = state[p + 3] = 0;
         }
-        continue;
+        return;
       }
-      if (edgeFade > 0) {
-        const clear = smooth(clamp((gutter * (0.93 + 0.24 * bend) - depth) / Math.min(94, 0.55 * gutter)));
-        lighting[2 * i + 1] = 255 * mix(1, clear, edgeFade);
-      } else lighting[2 * i + 1] = 255;
-
+      lighting[2 * i + 1] = 255 * opacity;
       // Split mass across the four surrounding cells to keep subpixel motion smooth.
       const gx = px / cell + 2, gy = py / cell + 2;
       const ix = Math.floor(gx), iy = Math.floor(gy);
@@ -157,7 +158,7 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
     const dx = stroke?.dx ?? 0, dy = stroke?.dy ?? 0;
     const length2 = Math.max(1, dx * dx + dy * dy);
     const carry = 0.42 / Math.sqrt(length2 + 25);
-    for (let i = 0, k = 0, p = 0; i < count; i++, k += 3, p += 4) {
+    for (let i = 0, k = 0, p = 0; i < visible; i++, k += 3, p += 4) {
       if (!lighting[2 * i + 1]) continue;
       const x = positions[k], y = positions[k + 1], seed = positions[k + 2];
       const gx = x / cell + 2, gy = y / cell + 2;
@@ -198,6 +199,7 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
       state[p] += state[p + 2] * dt;
       state[p + 1] += state[p + 3] * dt;
     }
+    return visible;
   }
 
   return {

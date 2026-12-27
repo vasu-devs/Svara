@@ -32,7 +32,7 @@
   letter-spacing: -.025em;
   pointer-events: none;
 }
-.cover a, .controls button {
+.cover a, .cover nav button {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -44,7 +44,7 @@
   text-decoration: none;
   cursor: pointer;
 }
-.cover a:hover, .controls button:hover { color: var(--accent); }
+.cover a:hover, .cover nav button:hover { color: var(--accent); }
 .title { pointer-events: none; text-align: center; position:relative; isolation:isolate; }
 .title::before {
   content: "";
@@ -56,15 +56,18 @@
   background: radial-gradient(ellipse closest-side, var(--ground) 62%, transparent);
 }
 /* Leave soft, label-sized clearings even while a gesture crosses a control. */
-.cover nav a, .controls > * { position: relative; isolation: isolate; }
-.hint { justify-self: start; }
-.cover nav a::before, .controls > *::before {
+.cover nav > *, .controls > * { position: relative; isolation: isolate; }
+.cover nav a:first-child { gap: .52em; margin-right: auto; }
+.cover nav .theme { width: 44px; justify-content: center; margin: 0 -11px 0 clamp(10px, 1vw, 22px); }
+:global(:root:is([data-palette="cobalt"], [data-palette="paper"], [data-palette="ember"], [data-palette="citron"])) .theme { display: none; }
+.cover nav .theme::before { inset-inline: 11px; }
+.cover nav > *::before, .controls > *::before {
   content: "";
   position: absolute;
   z-index: -1;
   inset: calc(50% - 12px) -4px;
   background: var(--ground);
-  box-shadow: 0 0 17px 12px var(--ground);
+  box-shadow: 0 0 16px 9px var(--ground);
   border-radius: 12px;
   pointer-events: none;
 }
@@ -77,10 +80,14 @@
   :global(:root:not([data-palette])) .title h1,
   :global(:root[data-palette="silver"]) .title h1,
   :global(:root[data-palette="gold"]) .title h1 {
-    background: linear-gradient(174deg, #a8a8a8 1%, #fff 39%, #e2e2e2 53%, #999 63%, #fafafa 87%);
+    background: var(--metal, linear-gradient(174deg, #a8a8a8 1%, #fff 39%, #e2e2e2 53%, #999 63%, #fafafa 87%));
     background-clip: text;
     color: transparent;
-    filter: drop-shadow(0 .04em .07em #0009);
+    filter: drop-shadow(0 .04em .07em var(--shadow, #0009));
+  }
+  :global(:root[data-theme="light"]) .title h1 {
+    --metal: linear-gradient(174deg, #606165, #18191a 38%, #393a3c 58%, #595a5e 76%, #161719);
+    --shadow: #45351914;
   }
 }
 .title p {
@@ -113,11 +120,8 @@
   top: auto;
   bottom: clamp(8px, 1.65svh, 28px);
   font-size: clamp(13px, 1.07vw, 16px);
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  justify-content: center;
 }
-.controls a { justify-self: center; }
-.controls .play { justify-self: end; justify-content: center; width: 44px; margin-right: -12px; }
 @media (aspect-ratio < 1.15) {
   .title h1 { font-size: 22vw; }
   .title a { margin-top: clamp(18px, 5.2vw, 32px); }
@@ -127,12 +131,14 @@
   .controls a { width: 44px; justify-content: center; }
   .controls a span { display:none; }
 }
+@media (max-width: 390px) {
+  .cover nav { font-size: 14px; }
+  .cover nav .theme { margin-left: 2px; }
+}
 @media (max-width: 500px) {
   .title a { max-width: 74vw; padding-inline: 1.1em; text-wrap: balance; }
   .title a svg { flex-shrink: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cover, .cover:active { cursor: pointer; }
-  .hint { visibility:hidden; }
-  .controls .play { display: none; }
 }
