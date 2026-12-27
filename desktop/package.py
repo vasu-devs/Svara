@@ -1,4 +1,4 @@
-"""Build on the target OS and verify the archive after extraction."""
+"""Produce a native installer. Exercise the actual installation on a clean CI host."""
 import os
 import plistlib
 from pathlib import Path
@@ -9,11 +9,13 @@ import urllib.request
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
+sys.path.insert(0, str(root))
+from mywhisper import __version__
 mac = sys.platform == "darwin"
 if sys.platform not in ("win32", "darwin"):
     raise SystemExit("Use run.sh for Linux")
 target = "macOS-arm64" if mac else "Windows-x64"
-archive = root / "dist" / f"Svara-{target}.zip"
+installer = root / "dist" / (f"Svara-{target}.pkg" if mac else f"Svara-{target}-Setup.exe")
 app = root / "dist" / ("Svara.app" if mac else "Svara")
 resources = app / "Contents/Resources" if mac else app
 engine = resources / "engine"
@@ -59,21 +61,52 @@ for path in ["LICENSE", "engine/NOTICE.md", "engine/vendor/t3code/LICENSE", "eng
 version = subprocess.check_output([node, "--version"], text=True).strip()
 urllib.request.urlretrieve(f"https://raw.githubusercontent.com/nodejs/node/{version}/LICENSE",
                            engine / "notices/Node-LICENSE")
-unpacked = root / "build/Extracted Svara"
-unpacked.mkdir(exist_ok=True)
 if mac:
     path = app / "Contents/Info.plist"
     plist = plistlib.loads(path.read_bytes())
-    plist.update(LSUIElement=True, NSMicrophoneUsageDescription="Svara uses your microphone for on-device voice typing.")
+    plist.update(LSUIElement=True, CFBundleVersion=__version__, CFBundleShortVersionString=__version__,
+                 NSMicrophoneUsageDescription="Svara uses your microphone for on-device voice typing.")
     path.write_bytes(plistlib.dumps(plist))
     run("codesign", "--force", "--deep", "--sign", "-", app)
-    run("ditto", "-c", "-k", "--keepParent", app, archive)
-    run("ditto", "-x", "-k", archive, unpacked)
-    run("codesign", "--verify", "--deep", "--strict", unpacked / app.name)
-    executable = unpacked / app.name / "Contents/MacOS/Svara"
+    # Install into Applications even when another copy is in Downloads.
+    payload = root / "build/pkg-root"
+    payload.mkdir(exist_ok=True)
+    run("ditto", app, payload / app.name)
+    components = root / "build/components.plist"
+    components.write_bytes(plistlib.dumps([dict(RootRelativeBundlePath=app.name,
+        BundleHasStrictIdentifier=True, BundleIsRelocatable=False,
+        BundleIsVersionChecked=True, BundleOverwriteAction="upgrade")]))
+    run("pkgbuild", "--identifier", "com.siddhvasudev.svara",
+        "--version", __version__, "--install-location", "/Applications",
+        "--root", payload, "--component-plist", components, installer)
 else:
-    shutil.make_archive(str(archive.with_suffix("")), "zip", app.parent, app.name)
-    shutil.unpack_archive(archive, unpacked)
-    executable = unpacked / app.name / "Svara.exe"
-print(f"Checking extracted {archive.name} ({archive.stat().st_size:,} bytes)", flush=True)
-run(sys.executable, "desktop/verify.py", executable)
+    iscc = shutil.which("iscc") or str(Path(os.environ["ProgramFiles(x86)"]) / "Inno Setup 6/ISCC.exe")
+    run(iscc, "/Qp", f"/DSvaraVersion={__version__}", root / "desktop/windows.iss")
+
+print(f"Built {installer.name} ({installer.stat().st_size:,} bytes)", flush=True)
+# Installing into the real application directories is only for disposable hosted runners.
+if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("SVARA_CI_HOST") == "github-hosted":
+    if mac:
+        destination = Path("/Applications/Svara.app")
+        if destination.exists():
+            raise SystemExit(f"Unexpected existing installation: {destination}")
+        run("sudo", "-n", "installer", "-pkg", installer, "-target", "/")
+        run("codesign", "--verify", "--deep", "--strict", destination)
+        executable = destination / "Contents/MacOS/Svara"
+    else:
+        destination = Path(os.environ["LOCALAPPDATA"]) / "Programs/Svara"
+        if destination.exists():
+            raise SystemExit(f"Unexpected existing installation: {destination}")
+        run(installer, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", timeout=200)
+        executable = destination / "Svara.exe"
+        link = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Svara.lnk"
+        if not link.is_file():
+            raise SystemExit("The Start menu shortcut is missing")
+    print(f"Checking installed app and first-run setup at {executable}", flush=True)
+    run(sys.executable, "desktop/verify.py", executable, env={**os.environ, "SVARA_VERIFY_SETUP": "1"})
+    if not mac:
+        run(destination / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", timeout=120)
+        if executable.exists() or link.exists():
+            raise SystemExit("Windows uninstall left a program or shortcut")
+elif os.environ.get("GITHUB_ACTIONS") == "true":
+    raise SystemExit("The installation test needs a disposable GitHub-hosted runner.")

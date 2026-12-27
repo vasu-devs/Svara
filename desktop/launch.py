@@ -48,7 +48,11 @@ def check(cfg, files):
     assert callable(MyWhisperApp.run)
     # Reference recordings were measured with the CPU decoder on T3.
     cfg["model"]["live"]["device"] = "cpu"
-    speech = Transcriber(cfg["model"], required=True)
+    if os.environ.get("SVARA_VERIFY_SETUP") == "1":
+        from desktop.prepare import prepare
+        speech = prepare(cfg, verifying=True)
+    else:
+        speech = Transcriber(cfg["model"], required=True)
     results = {}
     try:
         for filename in files:
@@ -93,7 +97,9 @@ def main():
         return 0
 
     from mywhisper.__main__ import _single_instance
+    from desktop.prepare import already_running, prepare
     if not _single_instance():
+        already_running()
         return 0
     logging.basicConfig(filename=home / "svara.log", level=logging.INFO, encoding="utf-8")
     if mac:
@@ -105,8 +111,10 @@ def main():
     from mywhisper.app import MyWhisperApp
     from mywhisper.tray import AVAILABLE
     if not AVAILABLE:
-        raise RuntimeError("Missing system tray. Extract the complete Svara archive.")
-    app = MyWhisperApp(configure(), quiet_start=True)
+        raise RuntimeError("Missing system tray. Reinstall Svara.")
+    cfg = configure()
+    speech = prepare(cfg)
+    app = MyWhisperApp(cfg, transcriber=speech, quiet_start=True)
     try:
         app.run()
     finally:

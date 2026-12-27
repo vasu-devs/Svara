@@ -35,12 +35,26 @@ jobs:
         working-directory: engine
       - name: Check the live typing and correction path without global input
         run: python -m unittest tests.test_desktop_platforms tests.test_live_engine -v
-      - name: Bundle Svara and replay the T3 corpus from the extracted archive
+      - name: Find or install the Windows installer compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'
+          if (!(Test-Path "$dir\ISCC.exe")) {
+            choco install innosetup --yes --no-progress --version=6.4.3
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $dir >> $env:GITHUB_PATH
+      - name: Install Svara and replay the T3 corpus through first-run setup
+        env:
+          SVARA_CI_HOST: ${{ runner.environment }}
         run: python desktop/package.py
       - uses: actions/upload-artifact@v4
         with:
           name: Svara-${{ matrix.os }}
-          path: dist/Svara-*.zip
+          path: |
+            dist/Svara-*.pkg
+            dist/Svara-*-Setup.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 5
