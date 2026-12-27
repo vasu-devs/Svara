@@ -4,8 +4,6 @@
   "private": true,
   "engines": { "node": ">=20.9" },
   "scripts": {
-    "predev": "node scripts/speech-assets.mjs",
-    "prebuild": "node scripts/speech-assets.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -18,11 +16,7 @@
     "react-dom": "19.2.8",
     "three": "0.187.0"
   },
-  "overrides": {
-    "@huggingface/transformers": { "sharp": "0.35.4" }
-  },
   "devDependencies": {
-    "@huggingface/transformers": "3.8.1",
     "@types/node": "22.7.5",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",

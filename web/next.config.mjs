@@ -1,5 +1,3 @@
-import { fileURLToPath } from "node:url";
-
 /** @type {import('next').NextConfig} */
 // GH_PAGES=1 → static export under the /Svara project path (GitHub Pages).
 // Unset (default) → normal Next app for Vercel (served at the domain root).
@@ -7,8 +5,6 @@ const isGh = process.env.GH_PAGES === "1";
 
 const nextConfig = {
   reactStrictMode: true,
-  // Reuse Svara's spoken repair rules directly from the desktop source.
-  turbopack: { root: fileURLToPath(new URL("..", import.meta.url)) },
   env: {
     NEXT_PUBLIC_STATIC_EXPORT: isGh ? "1" : "0",
     NEXT_PUBLIC_BASE_PATH: isGh ? "/Svara" : "",

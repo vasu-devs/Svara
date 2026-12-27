@@ -1,3 +1,4 @@
+import release from "@/trial/release.json";
 import { CopyButton } from "@/components/CopyButton";
 import { Download } from "@/components/Download";
 import { Trial } from "@/components/Trial";
@@ -6,7 +7,7 @@ import { Plate, ThemeToggle } from "./sand/Plate";
 import styles from "./sand/sand.module.css";
 
 const GITHUB = "https://github.com/vasu-devs/Svara";
-const RELEASE = "v0.9.1-desktop";
+const RELEASE = release.tag;
 const DOWNLOAD = `${GITHUB}/releases/download/${RELEASE}/Svara-`;
 const linuxCommand = "chmod +x Svara-Linux-x64.AppImage\n./Svara-Linux-x64.AppImage";
 const PLATFORMS = [
@@ -77,7 +78,7 @@ export default function Page() {
             <span>Linux installers</span>
             <a href={`${DOWNLOAD}Linux-x64.deb`}>Ubuntu / Debian</a>
             <a href={`${DOWNLOAD}Linux-x64.rpm`}>Fedora</a>
-            <a href={`${DOWNLOAD}Linux-x64.pkg.tar.zst`}>Arch / CachyOS</a>
+            <a href={`${GITHUB}/releases/download/${RELEASE}/${release.asset}`}>Arch / CachyOS</a>
           </div>
           <p className="note">
             Windows and Mac installers are unsigned.{" "}

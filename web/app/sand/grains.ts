@@ -81,12 +81,15 @@ function pattern(w: number, h: number, n: number, mode: number) {
       const amplitude = Math.cos(x * factor * m) * Math.cos(y * factor * k)
         + sign * Math.cos(x * factor * k) * Math.cos(y * factor * m);
       const r2 = (x / tx) ** 2 + (y / ty) ** 2;
-      const title = clamp((r2 - 0.78) * 2.55);
+      // Let the same vibration that draws the outer lines cut into the
+      // clearing. Grains pile up where the plate goes quiet near the type.
+      const rim = r2 - 0.2 * amplitude;
+      const title = clamp((rim - 0.86) * 3.8);
       const left = y > 0 ? corner(px, 48, edge) : 1;
       const right = y > 0 ? corner(w - px, w > 630 ? 285 : 166, edge) : 1;
       const center = y > 0 || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110, edge);
-      const ridge = 1 / (1 + 300 * amplitude * amplitude) + 0.15 / (1 + 23 * amplitude * amplitude);
-      const density = 0.017 + ridge + 0.225 * Math.exp(-22 * (r2 - 1.12) ** 2);
+      const ridge = 1 / (1 + 620 * amplitude * amplitude) + 0.1 / (1 + 26 * amplitude * amplitude);
+      const density = 0.014 + ridge + 0.23 * Math.exp(-17 * (rim - 1.17) ** 2);
       // The outer rings span more area than the inner rings.
       sum += radius * density * title * title * Math.min(left, right, center);
       radii[offset + j + 1] = sum;
@@ -132,7 +135,7 @@ varying float opacity;
 void main() {
   gl_Position = vec4(2.*position.x/size.x - 1., 1. - 2.*position.y/size.y, 0., 1.);
   float grit = fract(position.z * 113.7) * fract(position.z * 91.);
-  gl_PointSize = max(1., (.72 + 1.04*grit)*diameter);
+  gl_PointSize = max(1., (.67 + .81*grit)*diameter);
   ink = pigment;
   tone = lighting.x;
   opacity = lighting.y;
@@ -154,6 +157,9 @@ void main() {
   ivec2 at = ivec2(gl_FragCoord.xy / cell) & ivec2(3);
   float weight = screen4[at.y][at.x];
   float lit = clamp(tone - dot(d,vec2(.16,.24)), 0., 1.);
+  // Only bright facets break through the dither. Multiple layers of
+  // sand regain the original pigment while sparse edges keep their dots.
+  if (multicolor) weight = max(weight, .64*lit*lit);
   vec3 color = multicolor ? ink * (.88 + .39*lit) : mix(lowInk, highInk, lit);
   gl_FragColor = vec4(color, min(1., 3.2*falloff)*weight*opacity);
 }`;
@@ -253,7 +259,7 @@ export function attach(canvas: HTMLCanvasElement) {
       const py = positions[i + 1] * height / h;
       const seed = positions[i + 2];
       const grit = ((seed * 113.7) % 1) * ((seed * 91) % 1);
-      const radius = Math.max(0.5, uniforms.diameter.value * (0.72 + 1.04 * grit) / 2);
+      const radius = Math.max(0.5, uniforms.diameter.value * (0.67 + 0.81 * grit) / 2);
       for (let row = Math.max(0, Math.floor(py - radius)); row < Math.min(height, py + radius); row++) {
         const band = ((height - 1 - row) & 3) * 4;
         const dy = (row + 0.5 - py) / radius;
@@ -261,8 +267,10 @@ export function attach(canvas: HTMLCanvasElement) {
           const dx = (col + 0.5 - px) / radius;
           const falloff = 1 - dx * dx - dy * dy;
           if (falloff <= 0) continue;
-          const alpha = Math.min(1, 3.2 * falloff) * weights[band + (col & 3)] * opacity;
           const tone = clamp(lighting[j] / 255 - 0.16 * dx - 0.24 * dy);
+          const weightAtCell = weights[band + (col & 3)];
+          const screen = uniforms.multicolor.value ? Math.max(weightAtCell, .64 * tone * tone) : weightAtCell;
+          const alpha = Math.min(1, 3.2 * falloff) * screen * opacity;
           const tint = uniforms.multicolor.value ? 0.88 + 0.39 * tone : 0;
           const red = tint ? colors[i] * tint : 255 * (low.r + (high.r - low.r) * tone);
           const green = tint ? colors[i + 1] * tint : 255 * (low.g + (high.g - low.g) * tone);
@@ -377,7 +385,7 @@ export function attach(canvas: HTMLCanvasElement) {
       image = fallback.createImageData(widthPx, heightPx);
       pixels = new Uint32Array(image.data.buffer);
     }
-    const n = Math.min(renderer ? 202000 : 48000, Math.max(26000, Math.round(w * h * (w > h ? 0.17 : 0.26))));
+    const n = Math.min(renderer ? 202000 : 48000, Math.max(26000, Math.round(w * h * (w > h ? 0.19 : 0.26))));
     uniforms.cell.value = Math.max(1, Math.round(ratio * cell));
     uniforms.size.value.set(w, h);
     uniforms.diameter.value = ratio * Math.min(renderer ? 3.1 : 5, 1.1 * Math.sqrt((w * h) / n));

@@ -4,18 +4,40 @@ The homepage and `/sand` share the same interactive plate. Ultramarine is the de
 
 ## Try in browser
 
-Open **Try in browser**, choose **Start recording**, speak in English and stop within 20 seconds. The light behind the text responds to microphone levels. A Web Audio worklet collects a bounded mono buffer and the page releases the microphone before transcription, then shows editable text and the original when it differs. Closing the trial, pressing Escape or leaving the tab cancels a recording. **Try example** and typing work without a microphone, speech model or network call.
+The live trial runs the Linux package named in `trial/release.json`. All download buttons use that release tag. Setup verifies the package against the release asset’s SHA-256 before extracting it. The page checks the same digest before it sends the first sample. When changing the tag, update the asset and digest together, run the comparison below and rebuild the site.
 
-The first non-silent recording loads about 65 MB. The site serves the Transformers.js runtime and Hugging Face serves the pinned [Whisper Tiny English model](https://huggingface.co/Xenova/whisper-tiny.en/tree/79fb389fc764e7c395bd330e9531d9d32ada7049). The browser can cache model files. A worker transcribes on the device. The page sends no audio or transcript to either host and maintains no recording history. Copying places only the edited text on the clipboard.
+**Record** streams mono 16 kHz Float32 in 100 ms blocks. The bundled `LiveBackend` handles PCM conversion, live Parakeet recognition, silence filtering, the cleanup model, spoken repairs and punctuation. The trial shows both provisional and final text from that backend. It reads the recording limit from the package settings. **Stop** releases the microphone, finishes the current session and leaves the result editable. **Copy text** copies the edited result. Closing the trial, cancelling or hiding the tab ends the capture.
 
-`lib/repair.ts` shares the desktop engine’s English spoken repairs and filler handling. This short trial uses a smaller recognizer, processes speech after Stop and writes into the page. The desktop app adds live Parakeet recognition, the optional neural cleanup tagger and system-wide keyboard integration.
+The browser controls the microphone and shows the result in the page. Desktop shortcuts, output to other apps and personal dictionary changes remain on the desktop. Different capture devices, input timing and acceleration can affect recognition. The packaged `--check` forces CPU recognition. The trial and its comparison use the default automatic setting.
+
+### Local run
+
+On Linux x64 use Python 3.11+, bsdtar and uv. From `web/` run
+
+```bash
+npm ci
+GH_PAGES=1 npm run build
+python3 trial/prepare.py
+python3 trial/verify.py
+python3 trial/server.py --open
+```
+
+Pass an existing Linux Arch package as the argument to `prepare.py` to skip downloading it. The service uses the package's Python, NumPy, Node, engine and defaults. It stages aiohttp separately. Runtime files live under `trial/.runtime` unless `SVARA_TRIAL_HOME` is set. The desktop engine prepares its model cache on first use. Set `SVARA_ENGINE_DIR` to a dedicated prepared cache to work offline.
+
+Open [the trial](http://127.0.0.1:8716/Svara/) and choose **Try in browser**, then **Record**. The loopback service accepts one active recording and keeps no recording or transcript history. Ctrl+C stops the service. The verifier uses the release's window recording function with the repository's three WAVs or explicit WAV paths, compares the streamed result and requires live text. It runs headlessly without a physical microphone or shortcuts.
+
+### Hosted trial
+
+A static site alone offers **Watch demo**, which replays text and timings captured with this release. No microphone is requested during the replay. There is no alternative speech model.
+
+For live recording on a hosted site, run the native service behind a TLS proxy handling the WebSocket path `/dictate/<release tag>`. Start the service with `--origin https://your-website.example` for the exact allowed web origin and set `NEXT_PUBLIC_TRIAL_ORIGIN=https://your-trial.example` at site build time. Use origins without trailing slashes. The page discloses that the trial sends audio to the service before the user selects **Record and send**. Hosted audio leaves the visitor's computer. The installed app processes locally. Keep audio and transcripts out of proxy logs. Limit connection attempts at the proxy and plan capacity before exposing a public service. A busy instance declines a second session.
 
 ## How it works
 
 - Each of the four standing-wave patterns holds for 8.5 seconds, then flows into the next over 24 seconds. Matching grains by angle and radius keeps them together around the title. Click or tap the sand to advance over 3.2 seconds. With the sand focused, use the arrow keys, Enter or Space to step through patterns and P to pause or resume. On touchscreens, drag sideways to move grains and swipe vertically to read.
 - `app/sand/simulation.ts` tracks each grain’s velocity and displacement from the moving pattern. A shared height grid models pressure from nearby grains and determines the chrome reflections and shadows. A stroke pushes grains within 23–48 CSS pixels of its path. Lighter grains move in brief gusts and settle under friction.
 - One transparent Three.js canvas follows native scroll. The opening moves up with the title. As the upper half leaves the screen, its particle slots form two shallow curves outside the text. Only these grains (at most one eighth of the total) are simulated, uploaded and drawn below the cover. They drift while the reader stops to read and carry each replay pulse from the middle towards the corners. Text, replay and copy controls remain native HTML.
-- Each grain keeps its initial pigment, size and reflectivity. A 4×4 Bayer matrix adds ordered dither in both WebGL and Canvas 2D. The renderer caps the WebGL buffer at about 2.8 million pixels and 202,000 grains. Canvas 2D simulates up to 48,000 grains. Idle motion targets 30 frames per second. The sand stops rendering in hidden tabs, under the trial and when paused and settled. With reduced motion, patterns change immediately and replay starts only on request.
+- Each grain keeps its initial pigment, size and reflectivity. The plate equation shapes the inner rim as well as the ridges. A 4×4 Bayer matrix adds ordered dither in both WebGL and Canvas 2D, with lit facets showing through the pattern. The renderer caps the WebGL buffer at about 2.8 million pixels and 202,000 grains. Canvas 2D simulates up to 48,000 grains. Idle motion targets 30 frames per second. The sand stops rendering in hidden tabs, under the trial and when paused and settled. With reduced motion, patterns change immediately and replay starts only on request.
 - `components/Demo.tsx` uses the text and timing captured from a real Linux dictation. `components/VoiceWave.tsx` sends pulses outwards with the same clock. `components/voice.ts` stores 25 ms loudness measurements starting 700 ms into that clip. The carrier is slowed for legibility. The replay uses no bundled recording or microphone. When replacing the recording, refresh the transcript and loudness together. Check that Replay restarts both and that reduced motion shows a still trace.
 - `app/page.tsx` links to the pinned desktop preview. Verify the desktop packages and the release notes together before changing the tag. Windows x64 uses EXE, Apple silicon uses PKG and Linux x64 offers AppImage, DEB, RPM and Arch packages. The button below the headline downloads the matching installer on supported desktops. Other devices open the platform list. **All platforms** remains available alongside a direct download.
 - `app/globals.css` sets the page palette, Geist and Geist Mono. The multicolour pigments are in `app/sand/grains.ts`. The other palettes use the same CSS colours on both rendering paths. Keep the initial browser colour in `app/layout.tsx` in sync with the dark background. Changing theme updates the colours in place without restarting the simulation. The download heading and spoken example use a Latin subset of the existing Newsreader font. Its licence is in `public/Newsreader-OFL.txt`. Capture `public/og.png` from the opening at 1200 × 630 without controls.
@@ -26,12 +48,12 @@ The site uses Next.js 16, React 19 and Node.js 20.9 or later. The visits API is 
 
 - Check both routes at phone and desktop widths. Test the theme switch and reload, drag, tap, keyboard navigation, reduced motion, Canvas 2D and a full pattern cycle.
 - Check **See it work**, replay, both sand margins during scroll, the six desktop downloads, setup instructions and the Linux copy button.
-- Use a secure origin or localhost for recording. Check that opening the dialog requests neither the microphone nor weights. Record a self-correction, edit and copy the result, then start over. Try silence, permission denial, a failed download and cancellation. Check that no track remains live after stopping or closing.
-- Type “Meet me on Monday, I mean Tuesday.” and expect “Meet me on Tuesday.” Confirm that a quoted correction stays literal.
+- Check that opening the dialog requests no microphone. Record a self-correction, edit and copy the result, then start over. Test silence, permission denial, a busy trial, mismatched release, cancellation and rapid restart. Check microphone release on every exit path.
+- Check a static build without the service. Only the labeled replay should be offered.
 
 ## Develop
 
-Run from `web/` inside a full checkout. Both dev and production builds copy the pinned WASM runtime to the ignored `public/speech-runtime/` directory. Its licences and the desktop rules’ licences are in `speech-runtime/licenses.txt`. The web install skips the unused native CUDA download. The Sharp override shares Next’s prebuilt version so a system libvips installation cannot trigger a separate native build for the speech package.
+Run from `web/`. Use the local commands above for a microphone trial.
 
 ```bash
 npm ci
@@ -48,7 +70,7 @@ A push to `main` publishes the page to two targets.
 - **GitHub Pages**, through `.github/workflows/deploy.yml`, which builds with
   `GH_PAGES=1` and publishes `web/out` under `/Svara`.
 - **Vercel**, if a project there is connected with its root directory set to
-  `web`. Include files outside that directory so the build can read `engine/vendor`. Set `NEXT_PUBLIC_SITE_URL` to that domain so shared links show the
+  `web`. Set `NEXT_PUBLIC_SITE_URL` to that domain so shared links show the
   right preview image.
 
 Google Fonts are downloaded at build time and served from the site afterwards,

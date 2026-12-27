@@ -1,117 +1,179 @@
-export const seconds = 20;
+import release from "@/trial/release.json";
 
-// Inline this tiny module so recording also works in a portable HTML copy.
+// LiveBackend accepts 100 ms of mono Float32 at 16 kHz on each feed.
+// Keep those samples intact. The packaged Python session owns the PCM16
+// conversion, silence filtering and all corrections, including the last word.
 const captureURL = "data:text/javascript," + encodeURIComponent(`
-// Gather mono PCM on the audio thread. No microphone signal is ever passed
-// through to the output. Transfer the bounded buffer once, even on a short take.
 class Capture extends AudioWorkletProcessor {
-  constructor({ processorOptions }) {
+  constructor({processorOptions}) {
     super();
-    this.samples = new Float32Array(sampleRate * processorOptions.seconds);
-    this.length = 0;
+    this.left = processorOptions.seconds * 16000;
+    this.frame = new Float32Array(1600);
+    this.used = 0;
+    this.phase = 0;
+    this.previous = 0;
     this.port.onmessage = () => this.finish();
   }
 
   finish() {
-    if (!this.samples) return;
-    this.port.postMessage(this.samples.subarray(0, this.length), [this.samples.buffer]);
-    this.samples = null;
+    if (!this.frame) return;
+    if (this.used) this.port.postMessage(this.frame.slice(0, this.used));
+    this.frame = null;
+    this.port.postMessage(null);
   }
 
   process(inputs) {
-    if (!this.samples) return false;
-    const mono = inputs[0]?.[0];
-    if (mono) {
-      const left = this.samples.length - this.length;
-      this.samples.set(mono.length > left ? mono.subarray(0, left) : mono, this.length);
-      this.length += Math.min(left, mono.length);
-      if (this.length === this.samples.length) this.finish();
+    if (!this.frame) return false;
+    const input = inputs[0]?.[0];
+    if (!input) return true;
+    for (let i = 0; i < input.length; ++i) {
+      const current = input[i];
+      this.phase += 16000;
+      while (this.phase >= sampleRate) {
+        this.phase -= sampleRate;
+        this.frame[this.used++] = current + (this.previous - current) * this.phase / 16000;
+        if (this.used === 1600) {
+          this.port.postMessage(this.frame, [this.frame.buffer]);
+          this.frame = new Float32Array(1600);
+          this.used = 0;
+        }
+        if (--this.left === 0) {
+          this.finish();
+          return false;
+        }
+      }
+      this.previous = current;
     }
-    return !!this.samples;
+    return true;
   }
 }
-
 registerProcessor("svara-capture", Capture);
 `);
 
-export async function record(signal: AbortSignal, started: (stop: () => void, meter: AnalyserNode) => void) {
-  const audio = new AudioContext();
+export function trialEndpoint() {
+  if (!window.isSecureContext || window.origin === "null" || !navigator.mediaDevices?.getUserMedia ||
+      !window.AudioWorkletNode || !window.AudioContext || !window.WebSocket) return;
+  const origin = process.env.NEXT_PUBLIC_TRIAL_ORIGIN;
+  if (origin?.startsWith("https://")) return origin.replace(/^https:/, "wss:") + "/dictate/" + release.tag;
+  if (location.hostname === "127.0.0.1" && location.protocol === "http:") {
+    return "ws://" + location.host + "/dictate/" + release.tag;
+  }
+}
+
+type Events = {
+  connecting: () => void;
+  started: (stop: () => void, analyser: AnalyserNode, seconds: number) => void;
+  update: (text: string) => void;
+  finishing: () => void;
+};
+
+export async function record(endpoint: string, signal: AbortSignal, events: Events) {
+  let audio = new AudioContext({ sampleRate: 16000 });
   let stream: MediaStream | undefined;
-  let timer: number | undefined;
-  const release = () => {
-    clearTimeout(timer);
+  let socket: WebSocket | undefined;
+  let timeout: number | undefined;
+  let closing: Promise<void> | undefined;
+  function closeAudio() {
+    return closing ??= audio.close();
+  }
+  function releaseMic() {
     stream?.getTracks().forEach((track) => track.stop());
-    if (audio.state !== "closed") void audio.close();
-  };
-  signal.addEventListener("abort", release, { once: true });
-  let pcm: Float32Array;
+    void closeAudio();
+  }
+  function close() {
+    clearTimeout(timeout);
+    releaseMic();
+    socket?.close();
+  }
+  signal.addEventListener("abort", close, { once: true });
   try {
-    await audio.audioWorklet.addModule(captureURL);
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, sampleRate: 16000, noiseSuppression: false, autoGainControl: false, echoCancellation: false },
+    });
     signal.throwIfAborted();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
-    signal.throwIfAborted();
+    events.connecting();
+    let source: MediaStreamAudioSourceNode;
+    try {
+      source = audio.createMediaStreamSource(stream);
+    } catch {
+      // Firefox can require the microphone clock. Low-pass at the hardware
+      // rate before the worklet interpolates down to the desktop rate.
+      await closeAudio();
+      signal.throwIfAborted();
+      audio = new AudioContext();
+      closing = undefined;
+      source = audio.createMediaStreamSource(stream);
+    }
     await audio.resume();
+    signal.throwIfAborted();
+    await audio.audioWorklet.addModule(captureURL);
     signal.throwIfAborted();
     const meter = audio.createAnalyser();
     meter.fftSize = 1024;
-    const capture = new AudioWorkletNode(audio, "svara-capture", {
-      channelCount: 1,
-      channelCountMode: "explicit",
-      processorOptions: { seconds },
-    });
-    const input = audio.createMediaStreamSource(stream);
-    const track = stream.getAudioTracks()[0];
-    pcm = await new Promise<Float32Array>((resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      capture.onprocessorerror = () => reject(new Error("Capture failed"));
-      capture.port.onmessage = ({ data }) => resolve(data);
-      // Stop the device immediately. The worklet returns the final partial block.
-      function stop() {
-        track.stop();
-        capture.port.postMessage("finish");
-        clearTimeout(timer);
-        timer = window.setTimeout(() => reject(new Error("Capture timed out")), 1500);
+    let input: AudioNode = source;
+    if (audio.sampleRate > 16000) {
+      for (const q of [-5.33, -3, 5.72]) {
+        const filter = audio.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 7000;
+        filter.Q.value = q;
+        input = input.connect(filter);
       }
-      track.onended = stop;
-      timer = window.setTimeout(stop, seconds * 1000);
-      input.connect(meter).connect(capture).connect(audio.destination);
-      started(stop, meter);
+    }
+    const track = stream.getAudioTracks()[0];
+    return await new Promise<string>((resolve, reject) => {
+      const ws = socket = new WebSocket(endpoint);
+      let started = false, stopping = false, finished = false;
+      function deadline(ms: number) {
+        clearTimeout(timeout);
+        timeout = window.setTimeout(() => reject(new Error("timeout")), ms);
+      }
+      deadline(15000);
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      ws.onclose = (event) => reject(new Error(event.code === 1013 ? "busy" : "unavailable"));
+      ws.onmessage = ({ data }) => {
+        if (signal.aborted) return;
+        try {
+          const msg = JSON.parse(data);
+          if (started && typeof msg.update === "string") return events.update(msg.update);
+          if (finished && typeof msg.final === "string") return resolve(msg.final);
+          if (started || msg.ready !== release.sha256) throw new Error("version");
+          const seconds = msg.seconds;
+          if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 3600) throw new Error("version");
+          if (track.readyState !== "live") throw new Error("capture");
+          started = true;
+          const capture = new AudioWorkletNode(audio, "svara-capture", {
+            channelCount: 1, channelCountMode: "explicit", processorOptions: { seconds },
+          });
+          function stop() {
+            if (stopping || finished) return;
+            stopping = true;
+            track.stop();
+            capture.port.postMessage("stop");
+            deadline(1800);
+          }
+          capture.onprocessorerror = () => reject(new Error("capture"));
+          capture.port.onmessage = ({ data: frame }) => {
+            if (signal.aborted || finished || ws.readyState !== WebSocket.OPEN) return;
+            if (frame) return ws.send(frame);
+            finished = true;
+            releaseMic();
+            events.finishing();
+            deadline((seconds + 30) * 1000);
+            ws.send("stop");
+          };
+          track.onended = stop;
+          input.connect(meter).connect(capture).connect(audio.destination);
+          events.started(stop, meter, seconds);
+          clearTimeout(timeout);
+          timeout = window.setTimeout(stop, seconds * 1000);
+        } catch (error) {
+          reject(error);
+        }
+      };
     });
   } finally {
-    signal.removeEventListener("abort", release);
-    release();
+    signal.removeEventListener("abort", close);
+    close();
   }
-  signal.throwIfAborted();
-  if (!pcm.length) return null;
-  // Match the speech model after releasing the microphone. Let Web Audio
-  // resample from the hardware rate without an intermediate lossy codec.
-  const rate = 16000;
-  const decoder = new OfflineAudioContext(1, Math.ceil(pcm.length * rate / audio.sampleRate), rate);
-  const source = decoder.createBufferSource();
-  // Firefox snapshots the samples when the buffer is assigned to a source.
-  const buffer = decoder.createBuffer(1, pcm.length, audio.sampleRate);
-  buffer.getChannelData(0).set(pcm);
-  source.buffer = buffer;
-  source.connect(decoder.destination);
-  source.start();
-  const mono = (await decoder.startRendering()).getChannelData(0);
-  let voiced = 0;
-  let peak = 0;
-  for (const sample of mono) {
-    const level = Math.abs(sample);
-    if (level > 0.008) voiced++;
-    peak = Math.max(peak, level);
-  }
-  if (voiced < 300) return null;
-
-  // Align the start of speech across devices. Preserve a lead-in for soft
-  // consonants, a longer tail for word endings and every pause in between.
-  const audible = (sample: number) => Math.abs(sample) > peak * 0.1;
-  const start = mono.findIndex(audible) - rate * 0.2;
-  const end = mono.findLastIndex(audible) + rate * 0.3;
-  const take = mono.subarray(Math.max(0, start), end);
-  if (start >= 0) return take;
-  const padded = new Float32Array(take.length - start);
-  padded.set(take, -start);
-  return padded;
 }

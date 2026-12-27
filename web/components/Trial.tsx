@@ -1,20 +1,34 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { repair } from "@/lib/repair";
-import { record, seconds } from "@/lib/record";
+import { record, trialEndpoint } from "@/lib/record";
 import { Glass } from "./Glass";
 
 const example = "Send the report to Alice, sorry, to Bob before lunch.";
-const base = process.env.NEXT_PUBLIC_BASE_PATH || "";
-type Phase = "write" | "permission" | "listening" | "loading" | "decoding" | "result";
-const status = {
-  write: "Speak or type a sentence",
+// Text only. Captured through the release's Record function and the trial
+// transport. Never used as a microphone result.
+const replay: [number, string][] = [
+  [1237, "Send the report"],
+  [1648, "Send the report to the"],
+  [1846, "Send the report to Alice"],
+  [2648, "Alice"],
+  [2863, "R"],
+  [3052, "Send the report to Alice sorry or to Bob"],
+  [3265, "Send the report to Bob"],
+  [3656, "Send the report to Bob before"],
+  [3865, "Send the report to Bob before lunch"],
+  [4868, "Send the report to Bob before lunch."],
+  [6307, "Send the report to Bob before lunch."],
+];
+type Phase = "ready" | "permission" | "connecting" | "listening" | "finishing" | "result" | "replay";
+const messages = {
+  ready: "Try saying",
   permission: "Allow microphone access to begin",
+  connecting: "Connecting to Svara…",
   listening: "Listening",
-  loading: "Loading the English model…",
-  decoding: "Transcribing on this device…",
+  finishing: "Finishing…",
   result: "Svara typed",
+  replay: "Recorded on Svara for Linux",
 };
 
 function Microphone() {
@@ -28,43 +42,44 @@ function Microphone() {
 
 export function Trial() {
   const [open, setOpen] = useState(false);
+  const [endpoint, setEndpoint] = useState<string>();
+  useEffect(() => setEndpoint(trialEndpoint()), []);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">
-        <Microphone /> Try in browser
+        {endpoint ? <><Microphone /> Try in browser</> : <>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M4 2 14 8 4 14Z" /></svg>
+          Watch demo
+        </>}
       </button>
-      {open && <Session dismiss={() => setOpen(false)} />}
+      {open && <Session endpoint={endpoint} dismiss={() => setOpen(false)} />}
     </>
   );
 }
 
-function Session({ dismiss }: { dismiss: () => void }) {
+function Session({ endpoint, dismiss }: { endpoint?: string; dismiss: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const worker = useRef<Worker | null>(null);
   const session = useRef<AbortController | null>(null);
   const stopRecording = useRef<(() => void) | null>(null);
   const meter = useRef<AnalyserNode | null>(null);
-  const [phase, setPhase] = useState<Phase>("write");
+  const [phase, setPhase] = useState<Phase>(endpoint ? "ready" : "replay");
+  const [limit, setLimit] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [downloaded, setDownloaded] = useState(0);
-  const [original, setOriginal] = useState("");
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
-  const canRecord = window.isSecureContext && window.origin !== "null" && !!navigator.mediaDevices?.getUserMedia
-    && !!window.AudioWorkletNode && !!window.AudioContext && !!window.OfflineAudioContext && !!window.Worker;
-  const editing = phase === "write" || phase === "result";
+  const [exampleShown, setExampleShown] = useState(!endpoint);
+  const remote = endpoint?.startsWith("wss:");
 
-  function cancel() {
+  function reset() {
     session.current?.abort();
-    session.current = null;
-    worker.current?.terminate();
-    worker.current = null;
-    stopRecording.current = null;
-    meter.current = null;
-    setPhase("write");
+    session.current = stopRecording.current = meter.current = null;
+    setPhase("ready");
+    setExampleShown(false);
+    setNotice("");
     setText("");
+    setCopied(false);
   }
 
   useEffect(() => {
@@ -72,8 +87,8 @@ function Session({ dismiss }: { dismiss: () => void }) {
     element.showModal();
     window.dispatchEvent(new Event("svara:trial"));
     function hide() {
-      if (session.current && !session.current.signal.aborted) {
-        cancel();
+      if (session.current) {
+        reset();
         setNotice("Recording cancelled when you left this tab.");
       }
     }
@@ -86,80 +101,66 @@ function Session({ dismiss }: { dismiss: () => void }) {
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", hide);
       session.current?.abort();
-      worker.current?.terminate();
       element.close();
       window.dispatchEvent(new Event("svara:trial"));
     };
   }, []);
 
   useEffect(() => {
+    if (phase === "replay") {
+      const timers = replay.map(([at, words], index) => window.setTimeout(() => {
+        setText(words);
+        if (index === replay.length - 1) setPhase("result");
+      }, at - 700));
+      return () => timers.forEach(clearTimeout);
+    }
     if (phase !== "listening") return;
-    const interval = setInterval(() => setElapsed((n) => Math.min(n + 1, seconds)), 1000);
+    const interval = window.setInterval(() => setElapsed((n) => n + 1), 1000);
     return () => clearInterval(interval);
   }, [phase]);
 
-  function finish(heard: string) {
-    setOriginal(heard);
-    setText(repair(heard));
-    setCopied(false);
-    setNotice("");
-    setPhase("result");
-  }
+  useEffect(() => {
+    const field = editor.current;
+    if (field && phase !== "result") field.scrollTop = field.scrollHeight;
+  }, [text, phase]);
 
   async function listen() {
+    if (!endpoint || session.current) return;
+    reset();
     const current = new AbortController();
-    const { signal } = current;
     session.current = current;
-    setNotice("");
     setElapsed(0);
-    setDownloaded(0);
     setPhase("permission");
     try {
-      const samples = await record(signal, (stop, analyser) => {
-        stopRecording.current = stop;
-        meter.current = analyser;
-        setPhase("listening");
+      const final = await record(endpoint, current.signal, {
+        connecting() { setPhase("connecting"); },
+        started(stop, analyser, seconds) {
+          setLimit(seconds);
+          stopRecording.current = stop;
+          meter.current = analyser;
+          setPhase("listening");
+        },
+        update: setText,
+        finishing() {
+          meter.current = null;
+          setPhase("finishing");
+        },
       });
-      if (signal.aborted) return;
-      meter.current = null;
-      stopRecording.current = null;
-      if (!samples) throw new Error("silent");
-      setPhase("loading");
-      const engine = worker.current ??= new Worker(`${base}/dictation.js`, { type: "module" });
-      const transcription = await new Promise<string>((resolve, reject) => {
-        const failed = () => reject(new Error("model"));
-        const timeout = window.setTimeout(failed, 120000);
-        signal.addEventListener("abort", () => {
-          clearTimeout(timeout);
-          reject(signal.reason);
-        }, { once: true });
-        engine.onerror = failed;
-        engine.onmessage = ({ data }) => {
-          if (signal.aborted) return;
-          if (data.type === "loading") setDownloaded(data.megabytes);
-          if (data.type === "failed") failed();
-          if (data.type === "decoding") setPhase("decoding");
-          if (data.type === "partial") setText(data.text);
-          if (data.type === "result") {
-            clearTimeout(timeout);
-            resolve(data.text);
-          }
-        };
-        engine.postMessage(samples, [samples.buffer]);
-      });
-      if (signal.aborted) return;
-      if (!transcription) throw new Error("silent");
-      engine.onmessage = engine.onerror = null;
-      session.current = null;
-      finish(transcription);
+      if (current.signal.aborted) return;
+      if (!final.trim()) throw new Error("silent");
+      session.current = stopRecording.current = null;
+      setText(final);
+      setPhase("result");
     } catch (error) {
-      if (signal.aborted) return;
-      cancel();
+      if (current.signal.aborted) return;
+      reset();
       const reason = error instanceof Error ? error : null;
-      setNotice(reason?.name === "NotAllowedError" ? "Microphone blocked. Allow access or type instead."
-        : reason?.message === "model" ? "Couldn’t load the speech model. Check your connection or type instead."
-        : reason?.message === "silent" ? "No speech detected. Try again or type instead."
-        : "Couldn’t record. Check your microphone or type instead.");
+      setNotice(reason?.name === "NotAllowedError" ? "Microphone blocked. Allow access or play the example."
+        : reason?.message === "busy" ? "Someone else is recording. Try again in a moment."
+        : reason?.message === "silent" ? "No speech detected. Try again."
+        : reason?.message === "version" ? "The trial and download differ. Refresh to try again."
+        : reason?.message === "timeout" || reason?.message === "unavailable" ? "Can’t reach Svara. Retry or play the example."
+        : "Couldn’t record. Check your microphone and try again.");
     }
   }
 
@@ -174,9 +175,14 @@ function Session({ dismiss }: { dismiss: () => void }) {
     }
   }
 
-  const hasText = !!text.trim();
+  function play() {
+    reset();
+    setExampleShown(true);
+    setPhase("replay");
+  }
+
   return (
-    <dialog ref={dialog} className="trial" aria-label="Try Svara in your browser" onCancel={dismiss}>
+    <dialog ref={dialog} className="trial" aria-label={endpoint ? "Try Svara in your browser" : "Svara desktop replay"} onCancel={dismiss}>
       <Glass meter={meter} />
       <div className="trial-top">
         <span>Svara</span>
@@ -184,41 +190,33 @@ function Session({ dismiss }: { dismiss: () => void }) {
       </div>
       <div className="trial-body">
         <div role="status">
-          {phase === "write" && !canRecord ? "Type a sentence or try the example" : status[phase]}
-          {phase === "loading" && downloaded > 0 && ` ${downloaded} MB`}
-          {phase === "listening" && ` · 0:${String(elapsed).padStart(2, "0")}`}
+          {exampleShown ? messages.replay : messages[phase]}
+          {phase === "listening" && " · " + Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0")}
         </div>
-        <textarea
-          ref={editor} aria-label={phase === "result" ? "Svara typed" : "Your sentence"}
-          value={text} readOnly={!editing} maxLength={1200} rows={3} spellCheck={false}
-          placeholder={phase === "write" ? example : phase === "listening" ? "Go ahead, speak." : "…"}
+        <textarea ref={editor} aria-label={phase === "result" ? "Svara typed" : "Dictation"}
+          value={text} readOnly={phase !== "result"} rows={3} spellCheck={false}
+          placeholder={phase === "ready" ? "“" + example + "”" : phase === "listening" ? "Go ahead, speak." : "…"}
           onChange={(e) => { setText(e.target.value); setCopied(false); setNotice(""); }}
         />
-        {phase === "result" && original !== text && <p className="original">Original · {original}</p>}
+        {exampleShown && <p className="original">“{example}”</p>}
         <div className="trial-actions">
-          {phase === "write" && (
-            <>
-              {hasText ? <button onClick={() => finish(text)}>Clean up text</button>
-                : canRecord && <button onClick={listen}><Microphone /> Start recording</button>}
-              {hasText ? <button onClick={() => setText("")}>Clear</button>
-                : <button onClick={() => finish(example)}>Try example</button>}
-            </>
-          )}
-          {phase === "listening" && <button onClick={() => stopRecording.current?.()}>Stop recording</button>}
-          {!editing && <button onClick={cancel}>Cancel</button>}
-          {phase === "result" && (
-            <>
-              <button onClick={copy} disabled={!hasText} aria-live="polite">{copied ? "Copied" : "Copy text"}</button>
-              <button onClick={() => { setText(""); setNotice(""); setPhase("write"); }}>Start over</button>
-            </>
-          )}
+          {phase === "ready" && <>
+            {endpoint && <button onClick={listen}><Microphone />{remote ? "Record and send" : "Record"}</button>}
+            <button onClick={play}>Play example</button>
+          </>}
+          {phase === "listening" && <button onClick={() => stopRecording.current?.()}>Stop</button>}
+          {phase !== "ready" && phase !== "result" && <button onClick={endpoint ? reset : dismiss}>Cancel</button>}
+          {phase === "result" && <>
+            <button onClick={copy} disabled={!text.trim()} aria-live="polite">{copied ? "Copied" : "Copy text"}</button>
+            {endpoint ? <button onClick={reset}>Start over</button> : <button onClick={play}>Replay</button>}
+          </>}
         </div>
         <p className="trial-note" aria-live="polite">
-          {notice || (phase === "write" && !canRecord ? "Microphone unavailable here. Text stays on this device."
-            : phase === "write" && !hasText ? "English · 20 seconds · About 65 MB on first use. Audio stays on this device."
-            : phase === "listening" ? `Recording stops after ${seconds} seconds.`
-            : phase === "loading" ? "Audio stays on this device."
-            : phase === "result" ? "You can edit the text before copying." : "")}
+          {notice || (phase === "ready" ? (remote
+            ? "This trial sends audio to Svara as you speak. The desktop app runs locally."
+            : "English · Audio stays on this computer.")
+            : phase === "listening" && limit - elapsed <= 60 ? "Recording stops in " + Math.max(0, limit - elapsed) + " seconds."
+            : phase === "result" ? "Edit or copy your text." : "")}
         </p>
       </div>
     </dialog>
