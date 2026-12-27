@@ -85,7 +85,8 @@ export async function record(signal: AbortSignal, started: (stop: () => void, me
   if (!pcm.length) return null;
   // Match the speech model after releasing the microphone. Let Web Audio
   // resample from the hardware rate without an intermediate lossy codec.
-  const decoder = new OfflineAudioContext(1, Math.ceil(pcm.length * 16000 / audio.sampleRate), 16000);
+  const rate = 16000;
+  const decoder = new OfflineAudioContext(1, Math.ceil(pcm.length * rate / audio.sampleRate), rate);
   const source = decoder.createBufferSource();
   // Firefox snapshots the samples when the buffer is assigned to a source.
   const buffer = decoder.createBuffer(1, pcm.length, audio.sampleRate);
@@ -95,8 +96,22 @@ export async function record(signal: AbortSignal, started: (stop: () => void, me
   source.start();
   const mono = (await decoder.startRendering()).getChannelData(0);
   let voiced = 0;
+  let peak = 0;
   for (const sample of mono) {
-    if (Math.abs(sample) > 0.008 && ++voiced >= 300) return mono;
+    const level = Math.abs(sample);
+    if (level > 0.008) voiced++;
+    peak = Math.max(peak, level);
   }
-  return null;
+  if (voiced < 300) return null;
+
+  // Align the start of speech across devices. Preserve a lead-in for soft
+  // consonants, a longer tail for word endings and every pause in between.
+  const audible = (sample: number) => Math.abs(sample) > peak * 0.1;
+  const start = mono.findIndex(audible) - rate * 0.2;
+  const end = mono.findLastIndex(audible) + rate * 0.3;
+  const take = mono.subarray(Math.max(0, start), end);
+  if (start >= 0) return take;
+  const padded = new Float32Array(take.length - start);
+  padded.set(take, -start);
+  return padded;
 }
