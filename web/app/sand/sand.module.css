@@ -10,7 +10,7 @@
 }
 .cover:active { cursor: grabbing; }
 /* The canvas lives behind the whole page. Native links and scrolling stay above it. */
-.cover canvas {
+.cover > canvas {
   position: fixed;
   z-index: -1;
   top: 0;
@@ -19,8 +19,8 @@
   height: 100dvh;
   pointer-events: none;
 }
-.cover canvas:focus-visible { outline-offset: -4px; }
-.cover canvas[data-motion="2d"] { image-rendering: pixelated; }
+.cover > canvas:focus-visible { outline-offset: -4px; }
+.cover > canvas[data-motion="2d"] { image-rendering: pixelated; }
 .cover nav, .controls {
   position: absolute;
   inset: clamp(8px, 1.65svh, 28px) clamp(18px, 3vw, 56px) auto;
@@ -31,8 +31,9 @@
   font: 500 clamp(15px, 1.24vw, 19px)/1.25 var(--font-sans), sans-serif;
   letter-spacing: -.025em;
   pointer-events: none;
+  column-gap: clamp(16px, 2vw, 36px);
 }
-.cover a, .cover nav button {
+.cover a, .cover nav button, .actions > button {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -50,71 +51,65 @@
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -19% auto -19% 50%;
+  inset: -21% auto -21% 50%;
   width: min(152%, 100vw);
   transform: translateX(-50%);
-  background: radial-gradient(ellipse closest-side, var(--ground) 62%, transparent);
+  background: radial-gradient(ellipse closest-side, var(--ground) 60%, transparent);
 }
 /* Leave soft, label-sized clearings even while a gesture crosses a control. */
 .cover nav > *, .controls > * { position: relative; isolation: isolate; }
-.cover nav a:first-child { gap: .52em; margin-right: auto; }
-.cover nav .theme { width: 44px; justify-content: center; margin: 0 -11px 0 clamp(10px, 1vw, 22px); }
+.cover nav a:first-child { margin-right: auto; font-size: 1.12em; letter-spacing: -.05em; }
+.cover nav a:nth-child(2) { gap: .5em; }
+.cover nav .theme { width: 44px; justify-content: center; margin: 0 -11px 0 -12px; }
 :global(:root:is([data-palette="cobalt"], [data-palette="paper"], [data-palette="ember"], [data-palette="citron"])) .theme { display: none; }
 .cover nav .theme::before { inset-inline: 11px; }
 .cover nav > *::before, .controls > *::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: calc(50% - 12px) -4px;
+  inset: calc(50% - 10px) -2px;
   background: var(--ground);
-  box-shadow: 0 0 16px 9px var(--ground);
+  box-shadow: 0 0 13px 6px var(--ground);
   border-radius: 12px;
   pointer-events: none;
 }
 .title h1 {
-  padding: .12em .05em 0 0;
-  font: 440 min(13.5vw, 19svh, 232px)/.84 var(--font-display), serif;
-  letter-spacing: -.041em;
+  font: 500 min(11.7vw, 18.4svh, 214px)/.93 var(--font-sans), sans-serif;
+  letter-spacing: -.059em;
+  padding-right: .055em;
 }
-@supports (background-clip: text) {
-  :global(:root:not([data-palette])) .title h1,
-  :global(:root[data-palette="silver"]) .title h1,
-  :global(:root[data-palette="gold"]) .title h1 {
-    background: var(--metal, linear-gradient(174deg, #a8a8a8 1%, #fff 39%, #e2e2e2 53%, #999 63%, #fafafa 87%));
-    background-clip: text;
-    color: transparent;
-    filter: drop-shadow(0 .04em .07em var(--shadow, #0009));
-  }
-  :global(:root[data-theme="light"]) .title h1 {
-    --metal: linear-gradient(174deg, #606165, #18191a 38%, #393a3c 58%, #595a5e 76%, #161719);
-    --shadow: #45351914;
-  }
-}
-.title p {
-  margin-top: .34em;
-  font-size: clamp(15px, min(1.84vw, 3.5svh), 30px);
+.title > p {
+  margin-top: .68em;
+  font-size: clamp(16px, min(1.8vw, 3.5svh), 29px);
   line-height: 1.24;
-  letter-spacing: -.024em;
+  letter-spacing: -.025em;
   color: inherit;
 }
 /* The hero already leads to the platform list on unsupported devices. */
 .cover:has(.title a[href="#download"]) nav a[href="#download"] { display: none; }
-.title a {
-  margin-top: clamp(16px, 3.5svh, 36px);
-  padding: .8em 1.35em .84em;
-  gap: .65em;
-  background: var(--ink);
-  color: var(--ground);
-  border-radius: 999px;
-  font: 550 clamp(15px, 1.18vw, 19px)/1.2 var(--font-sans), sans-serif;
-  letter-spacing: -.025em;
-  touch-action: manipulation;
+.actions {
+  margin-top: clamp(17px, 3.15svh, 32px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font: 550 clamp(14px, 1.14vw, 18px)/1.25 var(--font-sans), sans-serif;
+  letter-spacing: -.02em;
 }
-.title a:hover, .title a:focus-visible { background: var(--accent); color: var(--ground); }
-.title a:active { background: var(--accent); }
+.actions > a, .actions > button {
+  padding: .82em 1.32em;
+  gap: .55em;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.actions > a { background: var(--ink); color: var(--ground); }
+.actions > button { background: var(--ground); border-color: color-mix(in srgb, var(--ink) 65%, transparent); }
+.actions > a:hover, .actions > button:hover { background: var(--accent); color: var(--ground); border-color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
-  .title a { transition: background-color 160ms ease, transform 160ms ease; }
-  .title a:active { transform: scale(.98); }
+  .actions > :is(a,button) { transition: background-color 160ms ease, transform 160ms ease, color 160ms; }
+  .actions > :is(a,button):active { transform: scale(.98); }
 }
 .controls {
   top: auto;
@@ -123,21 +118,24 @@
   justify-content: center;
 }
 @media (aspect-ratio < 1.15) {
-  .title h1 { font-size: 22vw; }
-  .title a { margin-top: clamp(18px, 5.2vw, 32px); }
-  .title p { font-size: clamp(14px, 4.4vw, 24px); }
+  .title h1 { font-size: min(22vw, 17svh); }
+  .title > p { font-size: clamp(16px, 4.4vw, 24px); }
 }
 @media (max-width: 630px) {
+  .cover nav { column-gap: 16px; font-size: 14px; }
+  .cover nav a[href="#download"], .controls a span { display: none; }
   .controls a { width: 44px; justify-content: center; }
-  .controls a span { display:none; }
+  .actions { flex-direction: column; margin-top: 16px; gap: 8px; }
+  .actions > :is(a,button) { min-width: 174px; justify-content: center; }
 }
-@media (max-width: 390px) {
-  .cover nav { font-size: 14px; }
-  .cover nav .theme { margin-left: 2px; }
+@media (max-height: 465px) and (min-width: 395px) {
+  .title h1 { font-size: 16svh; }
+  .title > p { font-size: 15px; }
+  .actions { margin-top: 12px; flex-direction: row; }
+  .actions > :is(a,button) { min-width: auto; padding: .66em .88em; }
 }
-@media (max-width: 500px) {
-  .title a { max-width: 74vw; padding-inline: 1.1em; text-wrap: balance; }
-  .title a svg { flex-shrink: 0; }
+@media (max-height: 465px) and (max-width: 394px) {
+  .cover { min-height: 388px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cover, .cover:active { cursor: pointer; }

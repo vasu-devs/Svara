@@ -6,27 +6,13 @@ import styles from "./sand.module.css";
 
 export function ThemeToggle() {
   const [light, setLight] = useState(false);
-  const manual = useRef(false);
 
   useEffect(() => {
     const root = document.documentElement;
     setLight(root.dataset.theme === "light");
-    try {
-      const saved = localStorage.getItem("svara-theme");
-      manual.current = saved === "light" || saved === "dark";
-    } catch {}
-    const system = matchMedia("(prefers-color-scheme: light)");
-    function follow() {
-      if (manual.current) return;
-      root.dataset.theme = system.matches ? "light" : "dark";
-      setLight(system.matches);
-    }
-    system.addEventListener("change", follow);
-    return () => system.removeEventListener("change", follow);
   }, []);
 
   function toggle() {
-    manual.current = true;
     const next = light ? "dark" : "light";
     document.documentElement.dataset.theme = next;
     setLight(!light);

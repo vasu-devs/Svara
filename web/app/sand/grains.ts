@@ -16,22 +16,39 @@ import { createSand, type Stroke } from "./simulation";
 // standing waves cancel each other. All distances use half the short side.
 const modes = [
   [3, 5, 1],
-  [2, 4, -1],
-  [2, 5, 1],
-  [3, 6, -1],
+  [2, 7, -1],
+  [4, 7, 1],
+  [5, 8, -1],
 ];
 const patternCount = modes.length;
 // One ordered screen for both drawing paths, anchored in device pixels.
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-// Keep the ordered dither between grains without turning their centres to haze.
-const weights = bayer.map((rank) => 1 - 0.46 * (rank / 15));
+// A fixed screen lets the bright points stay sharp as grains cross its cells.
+const weights = bayer.map((rank) => Math.min(1, 2 ** (2.32 - 0.55 * rank)));
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
+
+// Paint the initial plate once. Pigment belongs to the grain, so a stroke
+// or a change of mode carries colour with it. Both renderers use these bytes.
+function pigments(plate: Float32Array) {
+  const rgb = new Uint8Array(plate.length);
+  const inks = [0xffd410, 0xff5b19, 0xff3486, 0x1adca0, 0xfaf8eb];
+  for (let i = 0; i < plate.length; i += 3) {
+    const x = plate[i], y = plate[i + 1], seed = plate[i + 2];
+    const band = Math.sin(x * 1.9 + 1) + Math.cos(y * 2.4 - x) + (seed - 0.5) * 1.65;
+    const index = band > 1.15 ? 0 : band > 0.3 ? 1 : band > -0.6 ? 2 : band > -1.25 ? 3 : 4;
+    const ink = inks[(seed * 71) % 1 < 0.054 ? 4 : index];
+    rgb[i] = ink >> 16;
+    rgb[i + 1] = ink >> 8;
+    rgb[i + 2] = ink;
+  }
+  return rgb;
+}
 
 function pattern(w: number, h: number, n: number, mode: number) {
   const half = Math.min(w, h) / 2,
     wide = w / h >= 1.15;
   const [m, k, sign] = modes[mode];
-  const factor = (Math.PI / 2) * (wide ? 0.92 : 1.03);
+  const factor = (Math.PI / 2) * (wide ? 1 : 1.25);
   // Match grains by angle around the title and distance along the same ray.
   // Equal probability samples in each mode move together, without row seams.
   const rays = 1024, steps = 192;
@@ -41,14 +58,14 @@ function pattern(w: number, h: number, n: number, mode: number) {
   const limit = (theta: number) =>
     Math.min(w / Math.abs(Math.cos(theta)), h / Math.abs(Math.sin(theta))) / (2 * half);
   // The title scales with the short edge, but the download keeps a tap-sized footprint.
-  const tx = wide ? Math.max(0.76, 350 / h) : 0.91;
-  const ty = wide ? 0.35 + 94 / h : Math.max(0.5, 0.37 + 108 / w);
+  const tx = wide ? Math.max(1.04, 512 / h) : 0.96;
+  const ty = wide ? 0.27 + 108 / h : Math.max(0.52, 0.31 + 165 / w);
   const padding = Math.max(18, 0.03 * w);
-  const topY = Math.max(30, h * 0.0165 + 23);
+  const topY = Math.max(30, h * 0.0165 + 22);
   function corner(distance: number, width: number, edge: number) {
-    const u = (distance - padding - width / 2) / (width / 2 + 29);
-    const v = (edge - topY) / 36;
-    return clamp((u * u + v * v - 0.86) * 0.85);
+    const u = (distance - padding - width / 2) / (width / 2 + 16);
+    const v = (edge - topY) / 24;
+    return clamp((u * u + v * v - 0.45) * 0.75);
   }
   for (let i = 0; i < rays; i++) {
     const theta = (i + 0.5) * turn;
@@ -65,11 +82,11 @@ function pattern(w: number, h: number, n: number, mode: number) {
         + sign * Math.cos(x * factor * k) * Math.cos(y * factor * m);
       const r2 = (x / tx) ** 2 + (y / ty) ** 2;
       const title = clamp((r2 - 0.78) * 2.55);
-      const left = y > 0 ? corner(px, 139, edge) : 1;
-      const right = y > 0 ? corner(w - px, w > 600 ? 168 : 38, edge) : 1;
+      const left = y > 0 ? corner(px, 48, edge) : 1;
+      const right = y > 0 ? corner(w - px, w > 630 ? 285 : 166, edge) : 1;
       const center = y > 0 || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110, edge);
-      const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.085 / (1 + 25 * amplitude * amplitude);
-      const density = 0.0038 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2);
+      const ridge = 1 / (1 + 300 * amplitude * amplitude) + 0.15 / (1 + 23 * amplitude * amplitude);
+      const density = 0.017 + ridge + 0.225 * Math.exp(-22 * (r2 - 1.12) ** 2);
       // The outer rings span more area than the inner rings.
       sum += radius * density * title * title * Math.min(left, right, center);
       radii[offset + j + 1] = sum;
@@ -106,6 +123,8 @@ function pattern(w: number, h: number, n: number, mode: number) {
 
 const vertexShader = `
 attribute vec2 lighting;
+attribute vec3 pigment;
+varying vec3 ink;
 uniform vec2 size;
 uniform float diameter;
 varying float tone;
@@ -113,7 +132,8 @@ varying float opacity;
 void main() {
   gl_Position = vec4(2.*position.x/size.x - 1., 1. - 2.*position.y/size.y, 0., 1.);
   float grit = fract(position.z * 113.7) * fract(position.z * 91.);
-  gl_PointSize = max(1., (.58 + 1.15*grit)*diameter);
+  gl_PointSize = max(1., (.72 + 1.04*grit)*diameter);
+  ink = pigment;
   tone = lighting.x;
   opacity = lighting.y;
 }`;
@@ -121,6 +141,8 @@ void main() {
 // Dither only the grains. Each grain has a lit shoulder and a shaded edge.
 const fragmentShader = `
 uniform float cell;
+uniform bool multicolor;
+varying vec3 ink;
 uniform vec3 lowInk, highInk;
 varying float tone;
 varying float opacity;
@@ -132,7 +154,8 @@ void main() {
   ivec2 at = ivec2(gl_FragCoord.xy / cell) & ivec2(3);
   float weight = screen4[at.y][at.x];
   float lit = clamp(tone - dot(d,vec2(.16,.24)), 0., 1.);
-  gl_FragColor = vec4(mix(lowInk,highInk,lit), min(1., 2.4*falloff)*weight*opacity);
+  vec3 color = multicolor ? ink * (.88 + .39*lit) : mix(lowInk, highInk, lit);
+  gl_FragColor = vec4(color, min(1., 3.2*falloff)*weight*opacity);
 }`;
 
 export function attach(canvas: HTMLCanvasElement) {
@@ -145,9 +168,11 @@ export function attach(canvas: HTMLCanvasElement) {
   // WebGL and Canvas 2D use the same sRGB hex values as the page.
   const low = new Color();
   const high = new Color();
+  let colors: Uint8Array;
   renderer?.setClearAlpha(0);
   function recolor() {
     const style = getComputedStyle(canvas);
+    uniforms.multicolor.value = style.getPropertyValue("--pigments").trim() === "1";
     low.set(style.getPropertyValue("--grain-low").trim()).convertLinearToSRGB();
     high.set(style.getPropertyValue("--grain-high").trim()).convertLinearToSRGB();
     schedule();
@@ -156,6 +181,7 @@ export function attach(canvas: HTMLCanvasElement) {
   const blend = new Float32Array([1, 0, 0, 0]);
   const uniforms = {
     size: { value: new Vector2() },
+    multicolor: { value: false },
     diameter: { value: 1 },
     cell: { value: 1 },
     lowInk: { value: low },
@@ -200,7 +226,8 @@ export function attach(canvas: HTMLCanvasElement) {
 
   function advance(delta: number) {
     elapsed += delta;
-    const time = clamp(elapsed / (manual ? 3200 : 24000));
+    // Give each full pattern a little time in focus before the next morph.
+    const time = manual ? clamp(elapsed / 3200) : clamp((elapsed - 8500) / 24000);
     const f = time * time * (3 - 2 * time);
     for (let i = 0; i < patternCount; i++) blend[i] = start[i] * (1 - f);
     blend[next] += f;
@@ -226,7 +253,7 @@ export function attach(canvas: HTMLCanvasElement) {
       const py = positions[i + 1] * height / h;
       const seed = positions[i + 2];
       const grit = ((seed * 113.7) % 1) * ((seed * 91) % 1);
-      const radius = Math.max(0.5, uniforms.diameter.value * (0.58 + 1.15 * grit) / 2);
+      const radius = Math.max(0.5, uniforms.diameter.value * (0.72 + 1.04 * grit) / 2);
       for (let row = Math.max(0, Math.floor(py - radius)); row < Math.min(height, py + radius); row++) {
         const band = ((height - 1 - row) & 3) * 4;
         const dy = (row + 0.5 - py) / radius;
@@ -234,11 +261,12 @@ export function attach(canvas: HTMLCanvasElement) {
           const dx = (col + 0.5 - px) / radius;
           const falloff = 1 - dx * dx - dy * dy;
           if (falloff <= 0) continue;
-          const alpha = Math.min(1, 2.4 * falloff) * weights[band + (col & 3)] * opacity;
+          const alpha = Math.min(1, 3.2 * falloff) * weights[band + (col & 3)] * opacity;
           const tone = clamp(lighting[j] / 255 - 0.16 * dx - 0.24 * dy);
-          const red = 255 * (low.r + (high.r - low.r) * tone);
-          const green = 255 * (low.g + (high.g - low.g) * tone);
-          const blue = 255 * (low.b + (high.b - low.b) * tone);
+          const tint = uniforms.multicolor.value ? 0.88 + 0.39 * tone : 0;
+          const red = tint ? colors[i] * tint : 255 * (low.r + (high.r - low.r) * tone);
+          const green = tint ? colors[i + 1] * tint : 255 * (low.g + (high.g - low.g) * tone);
+          const blue = tint ? colors[i + 2] * tint : 255 * (low.b + (high.b - low.b) * tone);
           const k = (row * width + col) * 4;
           // ImageData stores straight alpha. Leave the paper between grains clear.
           const combined = alpha + (1 - alpha) * (rgba[k + 3] / 255);
@@ -253,13 +281,14 @@ export function attach(canvas: HTMLCanvasElement) {
     fallback.putImageData(image, 0, 0);
   }
 
+  let covered = false;
   function schedule() {
-    if (!frame && !document.hidden && !gl?.isContextLost()) frame = requestAnimationFrame(draw);
+    if (!frame && !covered && !document.hidden && !gl?.isContextLost()) frame = requestAnimationFrame(draw);
   }
 
   function draw(now: number) {
     frame = 0;
-    if (document.hidden || !w || !h) return;
+    if (covered || document.hidden || !w || !h) return;
     const still = reduced.matches;
     const travel = Math.max(0, window.scrollY / h);
     // Finish fading the opening just before the first line reaches the top.
@@ -336,7 +365,7 @@ export function attach(canvas: HTMLCanvasElement) {
     if (w === width && h === height) return schedule();
     w = width;
     h = height;
-    const cell = w < 600 ? 1 : 1.2;
+    const cell = w < 600 ? 1.25 : 2;
     // Software draws one sample per dither cell, regardless of pixel density.
     const ratio = renderer ? Math.min(devicePixelRatio || 1, 2, Math.sqrt(2800000 / (w * h))) : 1 / cell;
     const widthPx = Math.round(w * ratio),
@@ -351,11 +380,14 @@ export function attach(canvas: HTMLCanvasElement) {
     const n = Math.min(renderer ? 202000 : 48000, Math.max(26000, Math.round(w * h * (w > h ? 0.17 : 0.26))));
     uniforms.cell.value = Math.max(1, Math.round(ratio * cell));
     uniforms.size.value.set(w, h);
-    uniforms.diameter.value = ratio * Math.min(3.5, 0.97 * Math.sqrt((w * h) / n));
-    sand = createSand(w, h, modes.map((_, index) => pattern(w, h, n, index)));
+    uniforms.diameter.value = ratio * Math.min(renderer ? 3.1 : 5, 1.1 * Math.sqrt((w * h) / n));
+    const plates = modes.map((_, index) => pattern(w, h, n, index));
+    colors = pigments(plates[0]);
+    sand = createSand(w, h, plates);
     points.geometry.dispose();
     points.geometry = new BufferGeometry();
     if (renderer) {
+      points.geometry.setAttribute("pigment", new BufferAttribute(colors, 3, true));
       points.geometry.setAttribute("position", new BufferAttribute(sand.positions, 3).setUsage(DynamicDrawUsage));
       points.geometry.setAttribute("lighting", new BufferAttribute(sand.lighting, 2, true).setUsage(DynamicDrawUsage));
     }
@@ -372,7 +404,7 @@ export function attach(canvas: HTMLCanvasElement) {
     schedule();
   }
   function move(e: PointerEvent) {
-    if (!e.isPrimary) return;
+    if (covered || !e.isPrimary) return;
     const x = e.clientX, y = e.clientY;
     if (tap && Math.hypot(x - tap.clientX, y - tap.clientY) > 7) tap = undefined;
     if (reduced.matches) return;
@@ -390,12 +422,12 @@ export function attach(canvas: HTMLCanvasElement) {
     schedule();
   }
   function down(e: PointerEvent) {
-    if (!e.isPrimary || e.button !== 0 || control(e)) return;
+    if (covered || !e.isPrimary || e.button !== 0 || control(e)) return;
     if (e.target instanceof Element && e.target.closest("#intro")) tap = e;
     move(e);
   }
   function up(e: PointerEvent) {
-    if (!e.isPrimary) return;
+    if (covered || !e.isPrimary) return;
     if (
       tap?.pointerId === e.pointerId &&
       !control(e) &&
@@ -427,6 +459,10 @@ export function attach(canvas: HTMLCanvasElement) {
   window.addEventListener("scroll", cancel, options);
   window.addEventListener("blur", cancel, options);
   window.addEventListener("svara:play", replay, options);
+  window.addEventListener("svara:trial", () => {
+    covered = !!document.querySelector("dialog[open]");
+    cancel();
+  }, options);
   document.documentElement.addEventListener("pointerleave", cancel, options);
   canvas.addEventListener("webglcontextrestored", schedule, options);
   reduced.addEventListener("change", settle, options);

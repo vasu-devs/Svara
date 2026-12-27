@@ -36,15 +36,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: "dark light",
-  themeColor: "#1b1a19",
+  themeColor: "#1a29fa",
 };
 
 // Apply the preferred surface before the page paints, including on static exports.
 const initialTheme = `(() => {
   let theme;
   try { theme = localStorage.getItem("svara-theme"); } catch {}
-  document.documentElement.dataset.theme = theme === "light" || theme === "dark"
-    ? theme : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  document.documentElement.dataset.theme = theme === "light" ? "light" : "dark";
 })();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
