@@ -1,8 +1,8 @@
 # Svara web
 
-The [Svara homepage](https://svara.siddhvasudev.com/) opens on a field of warm sand. The original [/sand link](https://svara.siddhvasudev.com/sand) renders the same page. Both lead to the dictation replay, six downloads across three platforms and a collapsed **Setup & shortcuts** guide.
+The [Svara homepage](https://svara.siddhvasudev.com/) opens with silver sand against charcoal. The original [/sand link](https://svara.siddhvasudev.com/sand) renders the same page. Both lead to the dictation replay, six downloads across three platforms and a collapsed **Setup & shortcuts** guide.
 
-Compare [silver](https://svara.siddhvasudev.com/?palette=silver), [paper](https://svara.siddhvasudev.com/?palette=paper), [ember](https://svara.siddhvasudev.com/?palette=ember) and [citron](https://svara.siddhvasudev.com/?palette=citron) on the same moving artwork. The palette applies only to the current URL. The default is gold on cobalt.
+Compare [cobalt](https://svara.siddhvasudev.com/?palette=cobalt), [paper](https://svara.siddhvasudev.com/?palette=paper), [ember](https://svara.siddhvasudev.com/?palette=ember) and [citron](https://svara.siddhvasudev.com/?palette=citron) on the same moving artwork. The palette applies only to the current URL. The original [Silver link](https://svara.siddhvasudev.com/?palette=silver) still shows the default palette.
 
 ## How it works
 

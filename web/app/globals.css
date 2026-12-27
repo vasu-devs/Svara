@@ -1,9 +1,9 @@
 :root {
-  --ground: #172cc0;
-  --ink: #fffdf4;
-  --accent: #ffda86;
-  --grain-low: #ff9e38;
-  --grain-high: #fff2d4;
+  --ground: #151515;
+  --ink: #f8f8f8;
+  --accent: #c4c4c4;
+  --grain-low: #858585;
+  --grain-high: #ffffff;
   --muted: color-mix(in srgb, var(--ink) 83%, var(--ground));
   --line: color-mix(in srgb, var(--ink) 32%, transparent);
   --mono: var(--font-mono), monospace;
@@ -14,12 +14,12 @@
   -webkit-text-size-adjust: 100%;
 }
 /* Alternate inks for comparing the same moving plate via ?palette=. */
-:root[data-palette="silver"] {
-  --ground: #151515;
-  --ink: #f8f8f8;
-  --accent: #c4c4c4;
-  --grain-low: #858585;
-  --grain-high: #ffffff;
+:root[data-palette="cobalt"] {
+  --ground: #172cc0;
+  --ink: #fffdf4;
+  --accent: #ffda86;
+  --grain-low: #ff9e38;
+  --grain-high: #fff2d4;
 }
 :root[data-palette="paper"] {
   --ground: #f2f2f2;
