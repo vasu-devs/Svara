@@ -1,7 +1,7 @@
 :root {
-  --blue: #172bdb;
+  --blue: #172cc0;
   --ink: #fffdf4;
-  --muted: #d3dbff;
+  --muted: #d7e0ff;
   --gold: #ffda86;
   --line: rgb(229 234 255 / 32%);
   --mono: var(--font-mono), monospace;
@@ -45,7 +45,7 @@ a:hover, .copy:hover { color: var(--gold); }
   box-shadow: 0 0 18px 5px var(--blue);
 }
 section { padding-top: clamp(68px, 12svh, 142px); }
-h2 { font-weight: 500; font-size: clamp(52px, 6.5vw, 96px); line-height: 1.04; letter-spacing: -.058em; }
+h2 { font-family: var(--font-display), serif; font-weight: 455; font-size: clamp(52px, 6.5vw, 96px); line-height: 1.04; letter-spacing: -.032em; }
 strong, dt { font-weight: 550; color: var(--ink); }
 p, dd { color: var(--muted); text-wrap: pretty; }
 .story p { margin-top: 1em; }
@@ -70,7 +70,13 @@ p, dd { color: var(--muted); text-wrap: pretty; }
   letter-spacing: -.044em;
   font-weight: 450;
 }
-.said { text-wrap: balance; margin: .36em 0 .7em; }
+.said {
+  margin: .46em 0 .66em;
+  font-family: var(--font-display), serif;
+  font-weight: 410;
+  letter-spacing: -.028em;
+  text-wrap: balance;
+}
 .corrected { color: #b8c6ff; text-decoration: line-through var(--gold) .045em; }
 .typed { max-width: 12em; text-wrap: pretty; margin-top: .16em; min-height: 2.26em; }
 .typed i { color: var(--gold); font-style: normal; }
@@ -103,7 +109,7 @@ dl > div {
 .downloads a:hover svg { transform: translateY(3px); }
 .note, footer { font-size: clamp(14px, 1.1vw, 17px); letter-spacing: -.01em; }
 .guide { padding-top: clamp(52px, 9svh, 96px); }
-.guide h2 { font-size: clamp(32px, 3.5vw, 48px); letter-spacing: -.045em; }
+.guide h2 { font-size: clamp(32px, 3.5vw, 48px); letter-spacing: -.032em; }
 code, pre, .copy { font-family: var(--mono); }
 code { font-size: .92em; }
 .code {
@@ -115,7 +121,9 @@ code { font-size: .92em; }
   background: #1122b4;
   border-left: 2px solid var(--gold);
 }
-.code pre { user-select: all; }
+.code pre { user-select: all; overflow-wrap: anywhere; white-space: pre-wrap; min-width: 0; }
+.code code { font-size: clamp(12px, 1.1vw, 16px); }
+.code { gap: .8em; }
 .copy { font-size: .75em; min-height: 44px; min-width: 44px; }
 footer {
   display: flex;
@@ -138,11 +146,16 @@ footer > a { padding: 12px 0; white-space: nowrap; }
   footer { flex-direction: column; }
 }
 @media (max-width: 550px) {
-  .story { width: 84%; }
+  .story { width: 81%; }
   .said, .typed { font-size: clamp(24px, 7.5vw, 36px); }
 }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
   a, button, strong, .replay, .said span { transition: color 160ms; }
   .downloads svg { transition: transform 180ms ease-out; }
+}
+@media (max-width: 382px) {
+  .code { flex-direction: column; align-items: start; padding: .85em .7em .1em; gap: .2em; }
+  .code code { font-size: clamp(10px, 3.6vw, 12px); }
+  .copy { color: var(--gold); }
 }

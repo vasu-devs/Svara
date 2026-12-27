@@ -23,7 +23,7 @@ export const patternCount = modes.length;
 function pixel(rgb: number) {
   return new Uint32Array(new Uint8Array([rgb >>> 16, rgb >>> 8, rgb, 255]).buffer)[0];
 }
-const blue = 0x172bdb;
+const blue = 0x172cc0;
 const pigment = [0xff9950, 0xffb85e, 0xffce75, 0xffe5a4, 0xfff4d5].map(pixel);
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
@@ -73,8 +73,8 @@ function pattern(w: number, h: number, n: number, mode: number) {
       const center = top || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110);
       const clear = Math.min(corner(px, left), corner(w - px, right), center);
       // A fine ridge at each node, a softer shoulder, and a few loose grains.
-      const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.14 / (1 + 22 * amplitude * amplitude);
-      sum += (0.014 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2)) * title * title * clear;
+      const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.11 / (1 + 24 * amplitude * amplitude);
+      sum += (0.0075 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2)) * title * title * clear;
       cdf[j * nx + i] = sum;
     }
   }
@@ -121,7 +121,7 @@ const vertexShader = `
 attribute vec3 target;
 uniform vec2 extent;
 uniform float phase, diameter, spread, gutter, travel, beat;
-uniform vec3 trail[8];
+uniform vec3 trail[8], strokes[8];
 uniform vec3 ripple;
 varying vec3 dye;
 varying float opacity;
@@ -137,7 +137,10 @@ void main() {
   // of each fold instead of squeezing every grain into a narrow margin.
   float side = sign(p.x);
   float bend = .12*sin(4.*p.y+side*travel) + .07*cos(p.y*8.-side*2.-travel);
-  float bank = gutter*(.89 + bend) - abs(p.x)*clamp(gutter*1.6,.44,.89);
+  // Sample the outer lobes. The center of the opening has no grains and
+  // would leave a long dead zone down both sides on a narrow screen.
+  float offset = min(.76,extent.x*.72);
+  float bank = gutter*(.78 + bend) - (abs(p.x)-offset)*clamp(gutter*1.25,.46,1.05);
   float lift = .09*sin(p.x*5.+side+travel) + .15*sin(travel+side);
   vec2 edge = vec2(side*(extent.x-bank), p.y*1.19+lift);
   float drift = 4.*spread*(1.-spread);
@@ -152,37 +155,50 @@ void main() {
   }
   p += dir * beat * (.008 + .032*s);
 
-  // Displace grains from the nearest part of the gesture. The grain seed
-  // changes both friction and scatter so that a drag leaves a rough wake.
+  // The closest point on each recent stroke pushes grains along its entire
+  // length, even when the browser delivers two far-apart pointer samples.
   float impulse = 0.;
-  vec2 normal = vec2(0.);
+  vec2 normal = vec2(0.), sweep = vec2(0.);
   for(int i=0; i<8; i++){
+    if (trail[i].z <= 0.) continue;
     vec2 d = p - trail[i].xy;
+    vec2 delta = strokes[i].xy * strokes[i].z;
+    float along = clamp(dot(d,delta)/max(dot(delta,delta),.00001),0.,1.);
+    d -= delta*along;
     float q = dot(d,d);
-    float force = trail[i].z * max(0., 1.-q*7.);
+    float force = trail[i].z * max(0.,1.-q*7.6);
     if(force > impulse) {
       impulse=force;
-      normal=d*inversesqrt(q+.00008);
+      normal=d*inversesqrt(q+.00004);
+      sweep=-delta*inversesqrt(dot(delta,delta)+.012);
     }
   }
-  p += impulse*impulse*(normal*(.14+.10*s) + .055*dir);
+  vec2 push = normal*(.14+.095*s) + .034*dir + sweep*(.085+.04*r);
+  // Side strokes slide along the margin, leaving room for the reading column.
+  push.x *= mix(1.,min(1.,gutter*1.35),spread);
+  push.y *= 1.+.35*spread;
+  p += impulse*impulse*push;
   if(ripple.z<1.) {
     vec2 d = p-ripple.xy;
     float dist = length(d);
     float wave = max(0.,1.-abs(dist-ripple.z*.78)*7.);
     p += (1.-ripple.z)*wave*wave*(.085*d/(dist+.001)+dir*.035);
   }
+  if(spread==1. && impulse>0.) {
+    float depth=extent.x-abs(p.x);
+    if(depth<0. && depth>-.16*impulse) p.x=side*(extent.x+depth);
+  }
   // A drag in the margins can't cover the instructions or download targets.
-  float allowed = min(extent.x, gutter + .018);
-  float reveal = smoothstep(0., min(.085,allowed*.5), abs(p.x)-extent.x+allowed);
+  float allowed = min(extent.x, gutter*(.87+bend*.34) + .009);
+  float reveal = smoothstep(0., min(.235,allowed*.55), abs(p.x)-extent.x+allowed);
   gl_Position=vec4(p/extent,0.,1.);
-  gl_PointSize=max(1., (.56 + 1.75*s*fract(91.*r))*diameter*(1.-.15*spread));
+  gl_PointSize=max(1., (.52 + 1.58*s*fract(91.*r))*diameter*(1.-.15*spread));
   float tone = .48 + .21*sin(p.x*2.+1.)+.21*cos(p.y*2.4-p.x)+(r-.5)*.63;
-  dye = mix(vec3(1.,.50,.16), vec3(1.,.78,.35), smoothstep(.0,.57,tone));
+  dye = mix(vec3(1.,.59,.27), vec3(1.,.80,.43), smoothstep(.0,.57,tone));
   dye = mix(dye,vec3(1.,.975,.84), smoothstep(.47,1.,tone));
   if(s<.075) dye=vec3(1.,.97,.85);
   dye *= .80 + .27*fract(r*37.);
-  opacity=mix(1.,reveal,smoothstep(.7,1.,spread));
+  opacity=mix(1.,.88*reveal,smoothstep(.7,1.,spread));
 }`;
 
 const fragmentShader = `
@@ -205,10 +221,12 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
   renderer?.setClearColor(blue);
 
   const trail = Array.from({ length: 8 }, () => new Vector3());
+  const strokes = Array.from({ length: trail.length }, () => new Vector3());
   const touched = new Float64Array(trail.length).fill(-Infinity);
   const uniforms = {
     extent: { value: new Vector2() },
     trail: { value: trail },
+    strokes: { value: strokes },
     ripple: { value: new Vector3(0, 0, 1) },
     phase: { value: 1 },
     diameter: { value: 1 },
@@ -241,6 +259,7 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
   let switchAt = -Infinity,
     rippleAt = -Infinity,
     wordAt = -Infinity;
+  let movedAt = -Infinity;
   let tail = 0,
     hovering = false;
   let destination: Float32Array = new Float32Array(0);
@@ -262,20 +281,26 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     const d = width / w;
     const border = uniforms.gutter.value * half;
     const finger = trail[tail];
+    const sx = strokes[tail].x * strokes[tail].z,
+      sy = strokes[tail].y * strokes[tail].z;
+    const lengthSquared = Math.max(0.00001, sx * sx + sy * sy);
     for (let i = 0; i < data.length; i += 3) {
       let x = data[i],
         y = data[i + 1];
       const r = data[i + 2];
       y += (h / half) * Math.min(0.5, uniforms.travel.value) * (1 - spread);
-      const margin = border * (0.84 + 0.15 * Math.sin(4 * y)) - Math.abs(x) * half * 0.63;
+      const margin =
+        border * (0.78 + 0.15 * Math.sin(4 * y)) - (Math.abs(x) - Math.min(0.76, (w * 0.36) / half)) * half * 0.76;
       x += ((Math.sign(x) * (w * 0.5 - margin)) / half - x) * spread;
       if (Math.abs(x) * half > w * 0.5 + half * 0.3) continue;
       if (finger.z) {
-        const dx = x - finger.x,
-          dy = y - finger.y;
-        const force = Math.max(0, 1 - (dx * dx + dy * dy) * 8) * finger.z;
-        x += dx * force * (1 + r);
-        y += dy * force * (1 + r);
+        const along = clamp(((x - finger.x) * sx + (y - finger.y) * sy) / lengthSquared);
+        const dx = x - finger.x - sx * along,
+          dy = y - finger.y - sy * along;
+        const q = dx * dx + dy * dy;
+        const force = (Math.max(0, 1 - q * 8) ** 2 * finger.z * (0.14 + 0.09 * r)) / Math.sqrt(q + 0.00004);
+        x += dx * force * (spread === 1 ? Math.min(1, (border / half) * 1.35) : 1);
+        y += dy * force;
       }
       if (spread === 1 && Math.abs(x) * half < w * 0.5 - border) continue;
       const px = Math.floor((w / 2 + x * half) * d);
@@ -309,9 +334,12 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     let active = false;
     for (let i = 0; i < trail.length; i++) {
       const held = i === tail && hovering;
-      const fade = clamp(1 - (now - touched[i]) / 690);
-      trail[i].z = still ? 0 : held ? 1 : fade * fade;
-      if (!held && trail[i].z > 0 && (renderer || i === tail)) active = true;
+      const age = now - touched[i];
+      const t = clamp((age - 40) / 720);
+      const fade = 1 - t * t * (3 - 2 * t);
+      trail[i].z = still ? 0 : held ? 1 : fade;
+      strokes[i].z = still ? 0 : clamp(1 - (now - (held ? movedAt : touched[i])) / 430);
+      if ((!held && trail[i].z > 0) || (held && strokes[i].z > 0)) active = true;
     }
     if (renderer) renderer.render(scene, camera);
     else drawFlat();
@@ -380,7 +408,10 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     return e.target instanceof Element && e.target.closest("a,button,input,textarea,pre,code");
   }
   function leave() {
-    if (hovering) touched[tail] = performance.now();
+    if (hovering) {
+      touched[tail] = performance.now();
+      strokes[tail].multiplyScalar(strokes[tail].z);
+    }
     hovering = false;
     schedule();
   }
@@ -399,13 +430,20 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
       return;
     }
     const current = trail[tail];
-    if (Math.hypot(x - current.x, y - current.y) > 0.045) {
-      if (hovering) touched[tail] = performance.now();
-      tail = (tail + 1) % trail.length;
+    if (hovering && x === current.x && y === current.y) return;
+    const now = performance.now();
+    const dx = current.x - x,
+      dy = current.y - y;
+    const sweeping = hovering && now - movedAt < 190;
+    if (hovering) {
+      touched[tail] = now;
+      strokes[tail].multiplyScalar(strokes[tail].z);
     }
+    tail = (tail + 1) % trail.length;
+    strokes[tail].set(sweeping ? dx : 0, sweeping ? dy : 0, 1);
     hovering = true;
     trail[tail].set(x, y, 1);
-    touched[tail] = performance.now();
+    movedAt = touched[tail] = now;
     schedule();
   }
   function down(e: PointerEvent) {
@@ -415,6 +453,7 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     if (hovering) {
       rippleAt = performance.now();
       uniforms.ripple.value.copy(trail[tail]);
+      schedule();
     }
   }
   function up(e: PointerEvent) {

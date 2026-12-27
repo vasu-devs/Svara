@@ -6,10 +6,11 @@ import styles from "./sand/sand.module.css";
 const GITHUB = "https://github.com/vasu-devs/Svara";
 const RELEASE = "v0.9.0-desktop";
 const DOWNLOAD = `${GITHUB}/releases/download/${RELEASE}/Svara-`;
+const linuxCommand = "chmod +x Svara-Linux-x64.AppImage\n./Svara-Linux-x64.AppImage";
 const PLATFORMS = [
   ["Windows", "x64", "Windows-x64.zip", "ZIP"],
   ["macOS", "Apple silicon", "macOS-arm64.zip", "ZIP"],
-  ["Linux", "Hyprland · x64", "Linux-x64.tar.gz", "TAR.GZ"],
+  ["Linux", "x64", "Linux-x64.AppImage", "AppImage"],
 ];
 
 export default function Page() {
@@ -98,22 +99,24 @@ export default function Page() {
         <section id="linux" className="guide">
           <h2>Linux</h2>
           <p>
-            You need Hyprland, wl-clipboard, PortAudio, write access to <code>/dev/uinput</code>, uv, Python 3.13,
-            npm and Node.js 22.15 or newer. Allow about 1.5&nbsp;GB for the full setup.
-          </p>
-          <p>
-            Extract the <a href={`${DOWNLOAD}Linux-x64.tar.gz`}>Linux archive</a> and run this command in the
-            extracted folder.
+            Download the AppImage, allow it to run as a program, then open it. Or run these commands in your
+            download folder.
           </p>
           <div className="code">
             <pre>
-              <code>./run.sh</code>
+              <code>{linuxCommand}</code>
             </pre>
-            <CopyButton text="./run.sh" />
+            <CopyButton text={linuxCommand} />
           </div>
           <p>
-            Hold the <strong>Copilot</strong> key while you talk, or double-tap it to go hands-free. The{" "}
-            <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a> shows how to pick another key.
+            On Hyprland with access to <code>/dev/uinput</code>, hold the <strong>Copilot</strong> key or
+            double-tap for hands-free typing. On other desktops with X11 or XWayland, press
+            <strong> Record</strong>, then <strong>Stop</strong> and <strong>Copy text</strong>.
+          </p>
+          <p className="note">
+            For systems without FUSE or keyboards without a Copilot key, see the{" "}
+            <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a>. The{" "}
+            <a href={`${DOWNLOAD}Linux-x64.tar.gz`}>source archive</a> is also available.
           </p>
         </section>
 

@@ -65,12 +65,12 @@
   pointer-events: none;
 }
 .title h1 {
-  padding-right: .065em;
-  font: 500 min(13vw, 19svh, 232px)/.96 var(--font-sans), sans-serif;
-  letter-spacing: -.062em;
+  padding: .12em .05em 0 0;
+  font: 440 min(13.5vw, 19svh, 232px)/.84 var(--font-display), serif;
+  letter-spacing: -.041em;
 }
 .title p {
-  margin-top: .88em;
+  margin-top: .34em;
   font-size: clamp(15px, min(1.84vw, 3.5svh), 30px);
   line-height: 1.24;
   letter-spacing: -.024em;
@@ -87,7 +87,7 @@
 .controls button { justify-self: end; }
 .controls small { margin-left: .5em; font: 400 .85em/1 var(--font-mono), monospace; }
 @media (aspect-ratio < 1.15) {
-  .title h1 { font-size: 21vw; }
+  .title h1 { font-size: 22vw; }
   .title p { font-size: clamp(14px, 4.4vw, 24px); }
 }
 @media (max-width: 630px) {
