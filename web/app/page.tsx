@@ -1,90 +1,131 @@
 import { CopyButton } from "@/components/CopyButton";
 import { Demo } from "@/components/Demo";
+import { Plate } from "./sand/Plate";
+import styles from "./sand/sand.module.css";
 
 const GITHUB = "https://github.com/vasu-devs/Svara";
-// Pinned preview. The stable release still serves the legacy Windows updater.
-const DOWNLOAD = `${GITHUB}/releases/download/v0.9.0-desktop/Svara-`;
-const GUIDE = `${GITHUB}/releases/tag/v0.9.0-desktop`;
-
-const FACTS = [
-  ["Cleans up as you go", "Svara can drop filler words, correct false starts and add punctuation."],
-  ["Stays on your computer", "Your voice is never uploaded. Once the speech model is downloaded, it works offline."],
-  ["Free and open source", "No account and no subscription. Read the code, change it, share it."],
+const RELEASE = "v0.9.0-desktop";
+const DOWNLOAD = `${GITHUB}/releases/download/${RELEASE}/Svara-`;
+const PLATFORMS = [
+  ["Windows", "x64", "Windows-x64.zip", "ZIP"],
+  ["macOS", "Apple silicon", "macOS-arm64.zip", "ZIP"],
+  ["Linux", "Hyprland · x64", "Linux-x64.tar.gz", "TAR.GZ"],
 ];
 
 export default function Page() {
   return (
-    <>
-      <nav>
-        <a href="#top">Svara</a>
-        <a href={GITHUB}>GitHub</a>
-      </nav>
-
-      <main id="top">
-        <h1>Voice typing that fixes itself.</h1>
-        <p className="lede">
-          Talk, and the words appear where your cursor is. Change your mind halfway through and the sentence changes
-          with you.
-        </p>
-        <div className="get" id="download">
-          <a href="#linux">Get it for Linux</a>
-          <a href={`${DOWNLOAD}Windows-x64.zip`}>Windows</a>
-          <a href={`${DOWNLOAD}macOS-arm64.zip`}>macOS</a>
+    <main id="top">
+      <header id="intro" className={styles.cover}>
+        <nav aria-label="Svara">
+          <a href={GITHUB}>
+            GitHub <span aria-hidden="true">↗</span>
+          </a>
+          <a href="#download">
+            Download <span aria-hidden="true">↓</span>
+          </a>
+        </nav>
+        <div className={styles.title}>
+          <h1>Svara</h1>
+          <p>Voice typing that fixes itself.</p>
         </div>
-        <p className="note">
-          Preview for Hyprland, Windows x64 and Apple silicon. <a href={GUIDE}>Setup and permissions</a>
-        </p>
+        <Plate />
+      </header>
 
-        <Demo />
-
-        <dl>
-          {FACTS.map(([name, text]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{text}</dd>
+      <div className="story">
+        <section id="example" aria-label="Example dictation">
+          <Demo />
+          <dl>
+            <div>
+              <dt>Live corrections</dt>
+              <dd>Speak naturally. Svara revises the words at your cursor as you change your mind.</dd>
             </div>
-          ))}
-        </dl>
+            <div>
+              <dt>On your device</dt>
+              <dd>Your voice stays on your computer. After the first download, you can dictate offline.</dd>
+            </div>
+            <div>
+              <dt>Free and open source</dt>
+              <dd>
+                No account or subscription. <a href={GITHUB}>Read the code ↗</a>
+              </dd>
+            </div>
+          </dl>
+        </section>
 
-        <section id="desktop">
-          <h2>Start on Windows or Mac</h2>
-          <p>
-            Extract the whole ZIP. On Windows, open Svara.exe. On Mac, move Svara to Applications and allow
-            Microphone, Accessibility and Input Monitoring. Windows may warn you about the unsigned app. The Mac
-            build hasn’t been notarized by Apple.
-          </p>
-          <p>
-            The first launch downloads the speech model, about 730&nbsp;MB. Once it’s loaded, hold Right Alt on
-            Windows or Right Option on Mac. Double-tap to dictate hands-free and tap again to finish.
+        <section id="download">
+          <h2>Get Svara</h2>
+          <p>Choose your platform. The first launch downloads the English speech model, about 730&nbsp;MB.</p>
+          <div className="downloads">
+            {PLATFORMS.map(([os, arch, file, format]) => (
+              <a key={os} href={DOWNLOAD + file} aria-label={`Download Svara for ${os}, ${arch} (${format})`}>
+                <strong>{os}</strong>
+                <span>{arch}</span>
+                <small>{format}</small>
+                <svg
+                  aria-hidden="true"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 3v13m-5-5 5 5 5-5M4 20h16" />
+                </svg>
+              </a>
+            ))}
+          </div>
+          <p className="note">
+            Windows is unsigned. Apple hasn’t notarized the Mac build.{" "}
+            <a href={`${GITHUB}/releases/tag/${RELEASE}`}>Preview notes and checksums</a>
           </p>
         </section>
-        <section id="linux">
-          <h2>Install on Linux</h2>
+
+        <section id="desktop" className="guide">
+          <h2>Windows and Mac</h2>
           <p>
-            You need Hyprland, wl-clipboard, PortAudio, write access to <code>/dev/uinput</code>, uv, Python 3.13, npm and Node.js 22.15 or newer. The first run
-            downloads the speech model. It all takes about 1.5&nbsp;GB.
+            Extract the entire ZIP. On Windows, open <code>Svara.exe</code>. On Mac, move Svara to Applications,
+            allow Microphone, Accessibility and Input Monitoring, then reopen the app.
           </p>
           <p>
-            <a href={`${DOWNLOAD}Linux-x64.tar.gz`}>Download Svara for Linux</a>, extract the archive and open a terminal in the extracted
-            folder. Then run
+            Hold <strong>Right Alt</strong> on Windows or <strong>Right Option</strong> on Mac and speak. Release
+            to insert the sentence. Double-tap for hands-free typing and tap again to finish.
+          </p>
+        </section>
+
+        <section id="linux" className="guide">
+          <h2>Linux</h2>
+          <p>
+            You need Hyprland, wl-clipboard, PortAudio, write access to <code>/dev/uinput</code>, uv, Python 3.13,
+            npm and Node.js 22.15 or newer. Allow about 1.5&nbsp;GB for the full setup.
+          </p>
+          <p>
+            Extract the <a href={`${DOWNLOAD}Linux-x64.tar.gz`}>Linux archive</a> and run this command in the
+            extracted folder.
           </p>
           <div className="code">
-            <pre><code>./run.sh</code></pre>
+            <pre>
+              <code>./run.sh</code>
+            </pre>
             <CopyButton text="./run.sh" />
           </div>
           <p>
-            Hold the Copilot key while you talk, or double-tap it to go hands-free. The{" "}
-            <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a> shows how to pick another key and start Svara when
-            you log in.
+            Hold the <strong>Copilot</strong> key while you talk, or double-tap it to go hands-free. The{" "}
+            <a href={`${GITHUB}/blob/main/LINUX.md`}>Linux guide</a> shows how to pick another key.
           </p>
         </section>
-      </main>
 
-      <footer>
-        The speech engine builds on the open-source speech code of{" "}
-        <a href="https://github.com/pingdotgg/t3code">T3 Code</a> and{" "}
-        <a href="https://github.com/anomalyco/hex">Hex</a>. Svara isn’t affiliated with either.
-      </footer>
-    </>
+        <footer>
+          <p>
+            Svara builds on the open-source speech code of{" "}
+            <a href="https://github.com/pingdotgg/t3code">T3 Code</a> and{" "}
+            <a href="https://github.com/anomalyco/hex">Hex</a>. Svara isn’t affiliated with either.
+          </p>
+          <a href="#top">Back to top ↑</a>
+        </footer>
+      </div>
+    </main>
   );
 }

@@ -25,9 +25,9 @@ const LEAD_IN = 700; // the recording opens with a little silence; skip most of 
 
 export function Demo() {
   const [[settled, moving], setText] = useState<[string, string]>([FINAL, ""]);
-  const [waiting, setWaiting] = useState(true);
   const root = useRef<HTMLButtonElement>(null);
   const timers = useRef<number[]>([]);
+  const corrected = (settled + moving).startsWith("Send the report to Bob");
 
   function stop() {
     timers.current.forEach(clearTimeout);
@@ -35,20 +35,23 @@ export function Demo() {
 
   function play() {
     stop();
-    setWaiting(false);
     setText(["", ""]);
-    timers.current = UPDATES.map(([ms, a, b]) => window.setTimeout(() => setText([a, b]), ms - LEAD_IN));
+    timers.current = UPDATES.map(([ms, a, b]) =>
+      window.setTimeout(() => {
+        setText([a, b]);
+        window.dispatchEvent(new Event("svara:word"));
+      }, ms - LEAD_IN),
+    );
   }
 
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const seen = new IntersectionObserver(
       ([entry]) => {
-        if (!entry.isIntersecting) return;
+        if (entry.intersectionRatio < 0.5) return;
         seen.disconnect();
-        play();
+        if (!timers.current.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) play();
       },
-      { threshold: 0.6 },
+      { threshold: 0.5 },
     );
     seen.observe(root.current!);
     return () => {
@@ -62,14 +65,37 @@ export function Demo() {
       ref={root}
       className="demo"
       onClick={play}
-      aria-label={`Example. Said out loud: “${SAID}” Svara types: “${FINAL}” Play it again.`}
+      aria-label={`Spoken example. “${SAID}” Svara types “${FINAL}” Replay correction.`}
     >
-      <span className="typed" data-waiting={waiting || undefined}>
+      <span className="label">You say</span>
+      <span className="said">
+        “Send the report to <span className={corrected ? "corrected" : undefined}>Alice, sorry, to</span> Bob
+        before lunch.”
+      </span>
+      <span className="label">
+        Svara types
+        <span className="replay">
+          <svg
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 11a9 9 0 1 1 2 7M3 4v7h7" />
+          </svg>
+          Replay
+        </span>
+      </span>
+      <span className="typed" data-complete={settled === FINAL || undefined}>
         {settled}
         <i>{moving}</i>
         <b />
       </span>
-      <span className="said">Said out loud: “{SAID}”</span>
     </button>
   );
 }

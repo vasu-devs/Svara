@@ -1,18 +1,21 @@
-# Svara web (Next.js)
+# Svara web
 
-The download page shows one spoken correction and how to install Svara. The separate [sand experiment](https://svara.siddhvasudev.com/sand) renders on demand. Next.js 16 (App Router) + React 19. Requires Node.js 20.9+.
+The [Svara homepage](https://svara.siddhvasudev.com/) opens on a field of warm sand. The original [/sand link](https://svara.siddhvasudev.com/sand) renders the same page. Both lead to the dictation replay, the three platform downloads and setup instructions.
 
-- `app/page.tsx` links to the pinned desktop preview. Change the download and guide URLs together after verifying the public assets.
-- `app/sand/` loads Three.js only on the artwork route. Drag to displace grains. Tap, click, or focus **Change pattern** and use the arrow keys to change modes. The renderer sleeps at rest, honors reduced motion and uses static Canvas 2D arrangements when WebGL 2 is unavailable.
-- `components/Demo.tsx` replays what the Linux engine really wrote for one
-  recorded sentence, with its real timings. Re-record it if the engine changes;
-  don't invent the steps.
-- `app/globals.css` has the colours, light and dark, at the top. Geist for the
-  text, Geist Mono for the commands.
-- `public/og.png` is the preview shown when the link is shared.
+## How it works
 
-The page shows no counters. `lib/stats.ts` and `app/api/visits` still exist
-(see `ANALYTICS.md`), but nothing calls them.
+- Hover or drag to push the grains. Click or tap the opening to change patterns. Focus **Change pattern** to use the left and right arrow keys. On touchscreens, drag sideways to move grains and swipe vertically to read.
+- The single Three.js canvas moves the pattern to the margins as the reader scrolls. The margins respond to each transcript update. The page keeps links, replay and copy controls in native HTML.
+- The renderer caps the drawing buffer at about 2.8 million pixels and the field at 202,000 grains. It draws on input, then stops when motion settles. With reduced motion, patterns change immediately and replay starts only on request. Browsers without WebGL 2 get a lighter Canvas 2D field.
+- `components/Demo.tsx` uses the text and timing captured from a real Linux dictation. The replay contains no audio. Refresh those events from a recording when the engine changes.
+- `app/page.tsx` links to the pinned desktop preview. Verify the three archives and the release notes together before changing the tag. Windows x64, Apple silicon and Linux x64 with Hyprland each have a different package.
+- `app/globals.css` sets the page palette, Geist and Geist Mono. Keep the blue in sync with the renderer in `app/sand/grains.ts` and the theme in `app/layout.tsx`. Capture `public/og.png` from the opening at 1200 × 630 without controls.
+
+The site uses Next.js 16, React 19 and Node.js 20.9 or later. The visits API is unused.
+
+## Check before publishing
+
+Open both routes at desktop and phone widths. Move the grains, try all four patterns, then scroll slowly through the opening. Check that the text stays clear and a swipe never changes the pattern. Use **See it work** to watch Alice change to Bob, then use Replay. Test **Download**, the three files, the Linux copy button and **Back to top**. Check reduced motion, a browser without WebGL and an idle page with frame recording enabled.
 
 ## Develop
 
@@ -26,7 +29,7 @@ npm run typecheck
 
 ## Deploy
 
-A push to `main` that reaches GitHub publishes the page twice:
+A push to `main` publishes the page to two targets.
 
 - **GitHub Pages**, through `.github/workflows/deploy.yml`, which builds with
   `GH_PAGES=1` and publishes `web/out` under `/Svara`.

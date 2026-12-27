@@ -18,7 +18,13 @@ const modes = [
   [2, 5, 1],
   [3, 6, -1],
 ];
-const pigment = ["fff6da", "29dfad", "ff3e81", "ff6020", "ffda26"];
+export const patternCount = modes.length;
+// Canvas 2D reads RGBA bytes. Pack one word per grain in native byte order.
+function pixel(rgb: number) {
+  return new Uint32Array(new Uint8Array([rgb >>> 16, rgb >>> 8, rgb, 255]).buffer)[0];
+}
+const blue = 0x172bdb;
+const pigment = [0xff9950, 0xffb85e, 0xffce75, 0xffe5a4, 0xfff4d5].map(pixel);
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 function pattern(w: number, h: number, n: number, mode: number) {
@@ -34,7 +40,7 @@ function pattern(w: number, h: number, n: number, mode: number) {
   const a = new Float32Array(nx),
     b = new Float32Array(nx);
   const tx = wide ? Math.max(0.71, 0.45 * Math.min(w / h, 1.6)) : 0.86;
-  const ty = wide ? Math.max(0.34, 100 / h) : 0.49;
+  const ty = wide ? Math.max(0.34, 122 / h) : 0.49;
   for (let x = 0; x < nx; x++) {
     const f = ((((x + 0.5) / nx - 0.5) * w) / half) * factor;
     a[x] = Math.cos(f * m);
@@ -55,25 +61,25 @@ function pattern(w: number, h: number, n: number, mode: number) {
       const title = clamp((r2 - 0.78) * 2.55);
       const padding = Math.max(18, 0.03 * w);
       const top = py < h / 2;
-      // Feather around each label independently. On narrow phones there is
-      // only one control at the bottom, so the rest of that edge stays full.
-      const left = top ? 55 : w < 345 ? 0 : 90;
-      const right = top ? 93 : 177;
+      // Protect each control independently, including the centered demo link.
+      const left = top ? 64 : 95;
+      const right = top ? 104 : w <= 500 ? 110 : 180;
       const corner = (distance: number, width: number) => {
         if (!width) return 1;
         const u = (distance - padding - width / 2) / (width / 2 + 29);
         const v = (edge - Math.max(30, h * 0.0165 + 23)) / 36;
         return clamp((u * u + v * v - 0.86) * 0.85);
       };
-      const clear = Math.min(corner(px, left), corner(w - px, right));
+      const center = top || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110);
+      const clear = Math.min(corner(px, left), corner(w - px, right), center);
       // A fine ridge at each node, a softer shoulder, and a few loose grains.
       const ridge = 1 / (1 + 430 * amplitude * amplitude) + 0.14 / (1 + 22 * amplitude * amplitude);
-      sum += (0.014 + ridge + 0.16 * Math.exp(-20 * (r2 - 1.14) ** 2)) * title * title * clear;
+      sum += (0.014 + ridge + 0.105 * Math.exp(-20 * (r2 - 1.14) ** 2)) * title * title * clear;
       cdf[j * nx + i] = sum;
     }
   }
   const out = new Float32Array(n * 3);
-  let seed = 7421 + mode;
+  let seed = 7421;
   function random() {
     return (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   }
@@ -104,7 +110,8 @@ function pattern(w: number, h: number, n: number, mode: number) {
       const dst = 3 * bins[column(i)]++;
       sorted[dst] = out[3 * i];
       sorted[dst + 1] = out[3 * i + 1];
-      sorted[dst + 2] = out[3 * i + 2];
+      // Keep each grain's size and scattering direction fixed across modes.
+      sorted[dst + 2] = out[dst + 2];
     }
   }
   return sorted;
@@ -113,61 +120,102 @@ function pattern(w: number, h: number, n: number, mode: number) {
 const vertexShader = `
 attribute vec3 target;
 uniform vec2 extent;
-uniform float phase, seconds, diameter, energy;
-uniform vec3 trail[6];
+uniform float phase, diameter, spread, gutter, travel, beat;
+uniform vec3 trail[8];
+uniform vec3 ripple;
 varying vec3 dye;
+varying float opacity;
 void main() {
   float r = position.z;
   float s = fract(r * 113.7);
   float f = smoothstep(0., 1., (phase - .17*r) * 1.23);
-  vec2 p = mix(position.xy, target.xy, f);
+  vec2 p = f >= 1. ? target.xy : mix(position.xy, target.xy, f);
   vec2 dir = vec2(sin(53.*r),cos(53.*r));
   p += dir*(.016 + .21*s)*sin(f*3.14159);
-  p += energy * dir * (.002 + s*.004)*sin(seconds*8.+55.*s);
+
+  // Part the same plate to make a reading column. Crop the far side
+  // of each fold instead of squeezing every grain into a narrow margin.
+  float side = sign(p.x);
+  float bend = .12*sin(4.*p.y+side*travel) + .07*cos(p.y*8.-side*2.-travel);
+  float bank = gutter*(.89 + bend) - abs(p.x)*clamp(gutter*1.6,.44,.89);
+  float lift = .09*sin(p.x*5.+side+travel) + .15*sin(travel+side);
+  vec2 edge = vec2(side*(extent.x-bank), p.y*1.19+lift);
+  float drift = 4.*spread*(1.-spread);
+  // Vary the release time of individual grains along the parting line.
+  float part = clamp(spread + drift*(r-.5)*.55, 0., 1.);
+  p = mix(p,edge,part) + dir*drift*(.025+.12*s);
+  p.y += 2.*extent.y*travel*(1.-smoothstep(.18,.68,travel));
+  if (abs(p.x)>extent.x+.44 || abs(p.y)>extent.y+.44) {
+    gl_Position=vec4(2.,2.,0.,1.);
+    gl_PointSize=1.;
+    return;
+  }
+  p += dir * beat * (.008 + .032*s);
+
+  // Displace grains from the nearest part of the gesture. The grain seed
+  // changes both friction and scatter so that a drag leaves a rough wake.
   float impulse = 0.;
   vec2 normal = vec2(0.);
-  for(int i=0; i<6; i++){
+  for(int i=0; i<8; i++){
     vec2 d = p - trail[i].xy;
     float q = dot(d,d);
-    float force = trail[i].z * max(0., 1.-q*8.);
+    float force = trail[i].z * max(0., 1.-q*7.);
     if(force > impulse) {
       impulse=force;
       normal=d*inversesqrt(q+.00008);
     }
   }
-  p += impulse*impulse*(normal*(.16+.09*s) + .035*dir);
+  p += impulse*impulse*(normal*(.14+.10*s) + .055*dir);
+  if(ripple.z<1.) {
+    vec2 d = p-ripple.xy;
+    float dist = length(d);
+    float wave = max(0.,1.-abs(dist-ripple.z*.78)*7.);
+    p += (1.-ripple.z)*wave*wave*(.085*d/(dist+.001)+dir*.035);
+  }
+  // A drag in the margins can't cover the instructions or download targets.
+  float allowed = min(extent.x, gutter + .018);
+  float reveal = smoothstep(0., min(.085,allowed*.5), abs(p.x)-extent.x+allowed);
   gl_Position=vec4(p/extent,0.,1.);
-  gl_PointSize=max(1., (.56 + 1.75*s*fract(91.*r))*diameter);
-  float v=sin(p.x*1.9+1.)+cos(p.y*2.4-p.x)+(r-.5)*1.36;
-  dye= (s<.085 || v< -1.25) ? vec3(1.,.965,.855) : v<-.6 ? vec3(.16,.875,.68) :
-         v<.3 ? vec3(1.,.244,.51) : v<1.15 ? vec3(1.,.38,.125) : vec3(1.,.855,.149);
-  dye *= .84 + .21*fract(r*37.);
+  gl_PointSize=max(1., (.56 + 1.75*s*fract(91.*r))*diameter*(1.-.15*spread));
+  float tone = .48 + .21*sin(p.x*2.+1.)+.21*cos(p.y*2.4-p.x)+(r-.5)*.63;
+  dye = mix(vec3(1.,.50,.16), vec3(1.,.78,.35), smoothstep(.0,.57,tone));
+  dye = mix(dye,vec3(1.,.975,.84), smoothstep(.47,1.,tone));
+  if(s<.075) dye=vec3(1.,.97,.85);
+  dye *= .80 + .27*fract(r*37.);
+  opacity=mix(1.,reveal,smoothstep(.7,1.,spread));
 }`;
 
 const fragmentShader = `
 varying vec3 dye;
+varying float opacity;
 void main() {
   vec2 d=gl_PointCoord-.5;
   float r=dot(d,d);
   if(r>.25) discard;
-  gl_FragColor=vec4(dye*(1.09-.68*d.y-.32*d.x), 1.-smoothstep(.14,.25,r));
+  gl_FragColor=vec4(dye*(1.09-.68*d.y-.32*d.x), opacity*(1.-smoothstep(.14,.25,r)));
 }`;
 
 export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void) {
+  const story = document.querySelector<HTMLElement>(".story")!;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
   const renderer = gl && new WebGLRenderer({ canvas, context: gl, alpha: false, antialias: false });
   const fallback = gl ? null : canvas.getContext("2d");
-  canvas.dataset.motion = renderer ? "webgl" : "static";
-  renderer?.setClearColor(0x1a29fa);
-  const trail = Array.from({ length: 6 }, () => new Vector3());
+  canvas.dataset.motion = renderer ? "webgl" : "2d";
+  renderer?.setClearColor(blue);
+
+  const trail = Array.from({ length: 8 }, () => new Vector3());
+  const touched = new Float64Array(trail.length).fill(-Infinity);
   const uniforms = {
     extent: { value: new Vector2() },
     trail: { value: trail },
+    ripple: { value: new Vector3(0, 0, 1) },
     phase: { value: 1 },
-    seconds: { value: 0 },
     diameter: { value: 1 },
-    energy: { value: 0 },
+    travel: { value: 0 },
+    spread: { value: 0 },
+    gutter: { value: 0 },
+    beat: { value: 0 },
   };
   const material = new ShaderMaterial({
     vertexShader,
@@ -190,48 +238,84 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     n = 0,
     frame = 0,
     resizing = 0;
-  let visible = true,
-    switchAt = -2000,
-    last = 0,
-    wakeAt = 0,
-    tail = 0;
+  let switchAt = -Infinity,
+    rippleAt = -Infinity,
+    wordAt = -Infinity;
+  let tail = 0,
+    hovering = false;
   let destination: Float32Array = new Float32Array(0);
   const cache = new Map<number, Float32Array>();
-  const duration = 1050;
+  const duration = 1000;
 
-  function drawFlat(data: Float32Array) {
-    if (!fallback) return;
-    fallback.fillStyle = "#1a29fa";
-    fallback.fillRect(0, 0, canvas.width, canvas.height);
-    const d = canvas.width / w;
+  // Reuse one image and blit once per frame. Thousands of individual fillRect
+  // calls and fill style changes make the software path slow during a swipe.
+  let image: ImageData | undefined;
+  let pixels: Uint32Array | undefined;
+  const background = pixel(blue);
+  function drawFlat() {
+    if (!fallback || !image || !pixels) return;
+    const data = destination,
+      spread = uniforms.spread.value;
+    pixels.fill(background);
+    const width = image.width,
+      height = image.height;
+    const d = width / w;
+    const border = uniforms.gutter.value * half;
+    const finger = trail[tail];
     for (let i = 0; i < data.length; i += 3) {
-      const x = data[i],
-        y = data[i + 1],
-        r = data[i + 2];
-      const v = Math.sin(x * 1.9 + 1) + Math.cos(y * 2.4 - x) + (r - 0.5) * 1.36;
-      fallback.fillStyle = "#" + pigment[v > 1.15 ? 4 : v > 0.3 ? 3 : v > -0.6 ? 2 : v > -1.25 ? 1 : 0];
-      const size = d * (0.65 + 1.35 * r);
-      fallback.fillRect((w / 2 + x * half) * d, (h / 2 - y * half) * d, size, size);
+      let x = data[i],
+        y = data[i + 1];
+      const r = data[i + 2];
+      y += (h / half) * Math.min(0.5, uniforms.travel.value) * (1 - spread);
+      const margin = border * (0.84 + 0.15 * Math.sin(4 * y)) - Math.abs(x) * half * 0.63;
+      x += ((Math.sign(x) * (w * 0.5 - margin)) / half - x) * spread;
+      if (Math.abs(x) * half > w * 0.5 + half * 0.3) continue;
+      if (finger.z) {
+        const dx = x - finger.x,
+          dy = y - finger.y;
+        const force = Math.max(0, 1 - (dx * dx + dy * dy) * 8) * finger.z;
+        x += dx * force * (1 + r);
+        y += dy * force * (1 + r);
+      }
+      if (spread === 1 && Math.abs(x) * half < w * 0.5 - border) continue;
+      const px = Math.floor((w / 2 + x * half) * d);
+      const py = Math.floor((h / 2 - y * half) * d);
+      if (px < 0 || py < 0 || px >= width || py >= height) continue;
+      const color = pigment[Math.min(pigment.length - 1, Math.floor(r * pigment.length))];
+      const size = Math.max(1, Math.round(d * (0.65 + 1.9 * r)));
+      for (let row = py; row < Math.min(height, py + size); row++) {
+        for (let col = px; col < Math.min(width, px + size); col++) pixels[row * width + col] = color;
+      }
     }
+    fallback.putImageData(image, 0, 0);
   }
 
   function schedule() {
-    if (renderer && !frame && visible && !document.hidden && !gl?.isContextLost()) {
-      frame = requestAnimationFrame(draw);
-    }
+    if (!frame && !document.hidden && !gl?.isContextLost()) frame = requestAnimationFrame(draw);
   }
 
   function draw(now: number) {
     frame = 0;
-    if (!visible || document.hidden) return;
-    const elapsed = Math.max(0, now - last);
-    last = now;
-    uniforms.phase.value = reduced.matches ? 1 : clamp((now - switchAt) / duration);
-    uniforms.seconds.value = now * 0.001;
-    uniforms.energy.value = reduced.matches ? 0 : clamp(1 - (now - wakeAt) / 1700);
-    for (const item of trail) item.z = reduced.matches ? 0 : clamp(item.z - Math.min(65, elapsed) / 720);
-    renderer?.render(scene, camera);
-    if (uniforms.energy.value > 0 || uniforms.phase.value < 1) schedule();
+    if (document.hidden) return;
+    const still = reduced.matches;
+    const travel = Math.max(0, window.scrollY / h);
+    const t = clamp(travel / 0.68);
+    uniforms.spread.value = still ? Number(travel > 0.42) : t * t * (3 - 2 * t);
+    uniforms.travel.value = still ? 0 : travel;
+    uniforms.phase.value = still || !renderer ? 1 : clamp((now - switchAt) / duration);
+    uniforms.ripple.value.z = still || !renderer ? 1 : clamp((now - rippleAt) / 700);
+    const pulse = still || !renderer ? 1 : clamp((now - wordAt) / 440);
+    uniforms.beat.value = Math.sin(pulse * Math.PI) * (1 - pulse);
+    let active = false;
+    for (let i = 0; i < trail.length; i++) {
+      const held = i === tail && hovering;
+      const fade = clamp(1 - (now - touched[i]) / 690);
+      trail[i].z = still ? 0 : held ? 1 : fade * fade;
+      if (!held && trail[i].z > 0 && (renderer || i === tail)) active = true;
+    }
+    if (renderer) renderer.render(scene, camera);
+    else drawFlat();
+    if (active || pulse < 1 || uniforms.phase.value < 1 || uniforms.ripple.value.z < 1) schedule();
   }
 
   function display(animate: boolean) {
@@ -239,26 +323,26 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
     const values = cache.get(mode) ?? pattern(w, h, n, mode);
     cache.set(mode, values);
     destination = values;
-    if (!renderer) return drawFlat(values);
-    // Reuse the two buffers on repeated input. Nothing is uploaded per frame.
-    const geometry = points.geometry;
-    if (geometry.getAttribute("position")) {
-      const from = geometry.getAttribute("position");
-      const to = geometry.getAttribute("target");
-      from.array.set(start);
-      to.array.set(values);
-      from.needsUpdate = to.needsUpdate = true;
-    } else {
-      geometry.setAttribute("position", new BufferAttribute(values.slice(), 3));
-      geometry.setAttribute("target", new BufferAttribute(values.slice(), 3));
+    if (renderer) {
+      // Keep the buffers on the GPU. Only pattern changes upload new positions.
+      const geometry = points.geometry;
+      if (geometry.getAttribute("position")) {
+        const from = geometry.getAttribute("position"),
+          to = geometry.getAttribute("target");
+        from.array.set(start);
+        to.array.set(values);
+        from.needsUpdate = to.needsUpdate = true;
+      } else {
+        geometry.setAttribute("position", new BufferAttribute(values.slice(), 3));
+        geometry.setAttribute("target", new BufferAttribute(values.slice(), 3));
+      }
     }
-    wakeAt = performance.now();
-    switchAt = animate ? wakeAt : wakeAt - duration;
+    switchAt = animate ? performance.now() : -Infinity;
     schedule();
   }
 
   function change(step: number) {
-    mode = (mode + step + modes.length) % modes.length;
+    mode = (mode + step + patternCount) % patternCount;
     select(mode);
     display(true);
   }
@@ -266,77 +350,112 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
   function resize() {
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
-    if (!width || !height || (w === width && h === height)) return;
+    if (!width || !height) return;
+    half = Math.min(width, height) / 2;
+    uniforms.gutter.value = Math.max(12, story.getBoundingClientRect().left - 6) / half;
+    if (w === width && h === height) return schedule();
     w = width;
     h = height;
-    half = Math.min(w, h) / 2;
-    const pixels = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2800000 / (w * h)));
-    const widthPx = Math.round(w * pixels),
-      heightPx = Math.round(h * pixels);
+    const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2800000 / (w * h)));
+    const widthPx = Math.round(w * ratio),
+      heightPx = Math.round(h * ratio);
     if (renderer) renderer.setSize(widthPx, heightPx, false);
-    else {
+    else if (fallback) {
       canvas.width = widthPx;
       canvas.height = heightPx;
+      image = fallback.createImageData(widthPx, heightPx);
+      pixels = new Uint32Array(image.data.buffer);
     }
-    n = Math.min(renderer ? 202000 : 43000, Math.max(32000, Math.round(w * h * (w > h ? 0.153 : 0.26))));
+    n = Math.min(renderer ? 202000 : 32000, Math.max(26000, Math.round(w * h * (w > h ? 0.153 : 0.26))));
     uniforms.extent.value.set(w / (2 * half), h / (2 * half));
-    uniforms.diameter.value = pixels * Math.sqrt((w * h) / n) * 0.88;
+    uniforms.diameter.value = ratio * Math.sqrt((w * h) / n) * 0.84;
     cache.clear();
     points.geometry.dispose();
     points.geometry = new BufferGeometry();
     display(false);
   }
 
-  let start: PointerEvent | undefined;
+  let tap: PointerEvent | undefined;
+  function control(e: PointerEvent) {
+    return e.target instanceof Element && e.target.closest("a,button,input,textarea,pre,code");
+  }
+  function leave() {
+    if (hovering) touched[tail] = performance.now();
+    hovering = false;
+    schedule();
+  }
   function move(e: PointerEvent) {
-    if (!renderer || reduced.matches || !e.isPrimary) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left - w * 0.5) / half;
-    const y = (h * 0.5 - e.clientY + rect.top) / half;
+    if (!e.isPrimary) return;
+    if (tap && Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) > 7) tap = undefined;
+    if (reduced.matches) return;
+    if (control(e)) {
+      if (hovering) leave();
+      return;
+    }
+    const x = (e.clientX - w * 0.5) / half;
+    const y = (h * 0.5 - e.clientY) / half;
+    if (uniforms.spread.value === 1 && Math.abs(x) < uniforms.extent.value.x - uniforms.gutter.value - 0.38) {
+      if (hovering) leave();
+      return;
+    }
     const current = trail[tail];
-    if (Math.hypot(x - current.x, y - current.y) > 0.055) tail = (tail + 1) % trail.length;
-    trail[tail].set(x, y, e.buttons ? 1 : 0.82);
-    wakeAt = performance.now();
+    if (Math.hypot(x - current.x, y - current.y) > 0.045) {
+      if (hovering) touched[tail] = performance.now();
+      tail = (tail + 1) % trail.length;
+    }
+    hovering = true;
+    trail[tail].set(x, y, 1);
+    touched[tail] = performance.now();
     schedule();
   }
   function down(e: PointerEvent) {
-    if (!e.isPrimary || e.button !== 0) return;
-    start = e;
-    canvas.setPointerCapture(e.pointerId);
+    if (!e.isPrimary || e.button !== 0 || control(e)) return;
+    if (e.target instanceof Element && e.target.closest("#intro")) tap = e;
     move(e);
+    if (hovering) {
+      rippleAt = performance.now();
+      uniforms.ripple.value.copy(trail[tail]);
+    }
   }
   function up(e: PointerEvent) {
+    if (!e.isPrimary) return;
     if (
-      start &&
-      start.pointerId === e.pointerId &&
-      Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 7
+      tap?.pointerId === e.pointerId &&
+      !control(e) &&
+      Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) <= 7
     )
       change(1);
-    start = undefined;
+    tap = undefined;
+    if (e.pointerType !== "mouse" || control(e)) leave();
   }
   function cancel() {
-    start = undefined;
+    tap = undefined;
+    leave();
+  }
+  function word() {
+    if (!renderer || window.scrollY > h * 1.7 || window.scrollY < h * 0.42 || reduced.matches) return;
+    wordAt = performance.now();
+    schedule();
   }
   const observe = new ResizeObserver(() => {
     clearTimeout(resizing);
     resizing = window.setTimeout(resize, 100);
   });
-  const view = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    if (visible) schedule();
-  });
   const events = new AbortController();
-  const options = { signal: events.signal };
-  canvas.addEventListener("pointerdown", down, options);
-  canvas.addEventListener("pointermove", move, options);
-  canvas.addEventListener("pointerup", up, options);
-  canvas.addEventListener("pointercancel", cancel, options);
+  const options = { signal: events.signal, passive: true };
+  window.addEventListener("pointerdown", down, options);
+  window.addEventListener("pointermove", move, options);
+  window.addEventListener("pointerup", up, options);
+  window.addEventListener("pointercancel", cancel, options);
+  window.addEventListener("scroll", cancel, options);
+  window.addEventListener("blur", cancel, options);
+  window.addEventListener("svara:word", word, options);
+  document.documentElement.addEventListener("pointerleave", cancel, options);
   canvas.addEventListener("webglcontextrestored", schedule, options);
-  reduced.addEventListener("change", schedule, options);
-  document.addEventListener("visibilitychange", schedule, options);
+  reduced.addEventListener("change", cancel, options);
+  document.addEventListener("visibilitychange", cancel, options);
   resize();
   observe.observe(canvas);
-  view.observe(canvas);
   return {
     change,
     dispose() {
@@ -344,7 +463,6 @@ export function attach(canvas: HTMLCanvasElement, select: (mode: number) => void
       clearTimeout(resizing);
       cancelAnimationFrame(frame);
       observe.disconnect();
-      view.disconnect();
       points.geometry.dispose();
       material.dispose();
       renderer?.dispose();

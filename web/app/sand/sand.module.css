@@ -1,76 +1,112 @@
 .cover {
-  --plate: #1a29fa;
-  --ink: #fffdf8;
   position: relative;
-  left: 50%;
-  margin-left: -50vw;
-  width: 100vw;
   height: 100dvh;
   min-height: 300px;
   display: grid;
   place-items: center;
-  isolation: isolate;
-  overflow: hidden;
-  background: var(--plate);
-  color: var(--ink);
   user-select: none;
-  container-type: size;
-}
-.cover canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
+  touch-action: pan-y pinch-zoom;
   cursor: grab;
 }
-.cover canvas:active { cursor: grabbing; }
+.cover:active { cursor: grabbing; }
+/* The canvas lives behind the whole page. Native links and scrolling stay above it. */
+.cover canvas {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100dvh;
+  pointer-events: none;
+}
 .cover nav, .controls {
   position: absolute;
-  inset: clamp(8px, 1.65cqh, 28px) clamp(18px, 3cqw, 56px) auto;
+  inset: clamp(8px, 1.65svh, 28px) clamp(18px, 3vw, 56px) auto;
   padding: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font: 500 clamp(15px, 1.24cqw, 19px)/1.25 var(--font-sans), sans-serif;
+  font: 500 clamp(15px, 1.24vw, 19px)/1.25 var(--font-sans), sans-serif;
   letter-spacing: -.025em;
   pointer-events: none;
 }
-.cover nav a, .controls button {
-  padding: 13px 0;
+.cover a, .controls button {
   min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: .33em;
   pointer-events: auto;
   color: inherit;
   letter-spacing: inherit;
   font-weight: inherit;
+  text-decoration: none;
+  cursor: pointer;
 }
-.cover a:hover, .controls button:hover { text-decoration: underline; text-underline-offset: 4px; }
-.title { pointer-events: none; text-align: center; position: relative; }
+.cover a:hover, .controls button:hover { color: var(--gold); }
+.title { pointer-events: none; text-align: center; position:relative; isolation:isolate; }
+.title::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -20% -28%;
+  background: radial-gradient(ellipse closest-side, var(--blue) 62%, transparent);
+}
+/* Leave soft, label-sized clearings even while a gesture crosses a control. */
+.cover nav a, .controls > * { position: relative; isolation: isolate; }
+.hint { justify-self: start; }
+.cover nav a::before, .controls > *::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(50% - 12px) -4px;
+  background: var(--blue);
+  box-shadow: 0 0 17px 12px var(--blue);
+  border-radius: 12px;
+  pointer-events: none;
+}
 .title h1 {
-  margin: 0;
   padding-right: .065em;
-  font: 500 min(13cqw, 19cqh, 232px)/.96 var(--font-sans), sans-serif;
+  font: 500 min(13vw, 19svh, 232px)/.96 var(--font-sans), sans-serif;
   letter-spacing: -.062em;
 }
 .title p {
   margin-top: .88em;
-  font-size: clamp(15px, min(1.84cqw, 3.5cqh), 30px);
+  font-size: clamp(15px, min(1.84vw, 3.5svh), 30px);
   line-height: 1.24;
   letter-spacing: -.024em;
+  color: inherit;
 }
-.controls { top: auto; bottom: clamp(8px, 1.65cqh, 28px); font-size: clamp(13px, 1.07cqw, 16px); }
-.controls small { margin-left: .7em; font: 400 .85em/1 var(--font-mono), monospace; }
-@container (aspect-ratio < 1.15) {
-  .title h1 { font-size: 21cqw; }
-  .title p { font-size: clamp(14px, 4.4cqw, 24px); }
+.controls {
+  top: auto;
+  bottom: clamp(8px, 1.65svh, 28px);
+  font-size: clamp(13px, 1.07vw, 16px);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
 }
-@container (width < 345px) {
-  .controls span { visibility: hidden; }
+.controls a { justify-self: center; }
+.controls button { justify-self: end; }
+.controls small { margin-left: .5em; font: 400 .85em/1 var(--font-mono), monospace; }
+@media (aspect-ratio < 1.15) {
+  .title h1 { font-size: 21vw; }
+  .title p { font-size: clamp(14px, 4.4vw, 24px); }
 }
-
-.cover canvas[data-motion="static"] { cursor: pointer; }
-.cover canvas[data-motion="static"] ~ .controls span { visibility: hidden; }
+@media (max-width: 630px) {
+  .controls a { width: 44px; justify-content: center; }
+  .controls a span { display:none; }
+}
+@media (max-width: 500px) {
+  .verb { display: none; }
+  .controls button > span::first-letter { text-transform: uppercase; }
+  .controls small { margin-left: .15em; }
+  .controls button { gap: .2em; }
+}
+@media (max-width: 355px) {
+  .controls { display:flex; }
+  .hint { display: none; }
+  .controls a { width:auto; }
+  .controls a span { display:inline; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .cover canvas { cursor: pointer; }
-  .controls span { visibility: hidden; }
+  .cover, .cover:active { cursor: pointer; }
+  .hint { visibility:hidden; }
 }
