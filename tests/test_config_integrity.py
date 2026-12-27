@@ -190,6 +190,12 @@ class TestCiDependencies(unittest.TestCase):
                     else:
                         continue
                     for name in names:
+                        # The AppImage entry script prepends its own directory
+                        # to sys.path. Only that script can import its siblings
+                        # as top-level modules, and the file must exist.
+                        if (path == ROOT / "desktop" / "linux" / "entry.py"
+                                and path.with_name(f"{name}.py").is_file()):
+                            continue
                         root = name.split(".")[0]
                         found.setdefault(root, set()).add(
                             str(path.relative_to(ROOT)))
