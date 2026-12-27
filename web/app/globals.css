@@ -2,8 +2,8 @@
   --ground: #101010;
   --ink: #f8f8f8;
   --accent: #c4c4c4;
-  --grain-low: #383838;
-  --grain-high: #ffffff;
+  --grain-low: #a05c16;
+  --grain-high: #ffedaf;
   --muted: color-mix(in srgb, var(--ink) 83%, var(--ground));
   --line: color-mix(in srgb, var(--ink) 32%, transparent);
   --mono: var(--font-mono), monospace;
@@ -14,6 +14,10 @@
   -webkit-text-size-adjust: 100%;
 }
 /* Alternate inks for comparing the same moving plate via ?palette=. */
+:root[data-palette="silver"] {
+  --grain-low: #383838;
+  --grain-high: #ffffff;
+}
 :root[data-palette="cobalt"] {
   --ground: #172cc0;
   --ink: #fffdf4;

@@ -74,7 +74,9 @@
   letter-spacing: -.041em;
 }
 @supports (background-clip: text) {
-  :global(:root:not([data-palette])) .title h1, :global(:root[data-palette="silver"]) .title h1 {
+  :global(:root:not([data-palette])) .title h1,
+  :global(:root[data-palette="silver"]) .title h1,
+  :global(:root[data-palette="gold"]) .title h1 {
     background: linear-gradient(174deg, #a8a8a8 1%, #fff 39%, #e2e2e2 53%, #999 63%, #fafafa 87%);
     background-clip: text;
     color: transparent;

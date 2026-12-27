@@ -73,6 +73,8 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
     const scroll = h * travel * (1 - smooth(clamp((travel - 0.18) / 0.5)));
     const edgeFade = smooth(clamp((spread - 0.7) / 0.3));
     const drift = seconds * 0.21;
+    const wind = Math.cos(seconds * 0.46);
+    const gust = Math.min(11, half * 0.028) * clamp(seconds * 2);
     const jitter = half * (0.13 * parting + 0.016 * beat);
     // Evaluate the shared flow once per row/column, even on a dense plate.
     for (let i = 0; i <= h; i++) {
@@ -102,10 +104,23 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
       const lift = mix(colLift[col0], colLift[Math.ceil(col)], col - col0);
       const bank = gutter * (0.78 + bend) - (Math.abs(x) - offset) * compress;
       const part = clamp(spread + parting * (r - 0.5) * 0.55);
+      // A few lighter grains lift, travel downwind, then settle. Keep flight
+      // on the plate clock so a paused stroke returns to the exact frozen gust.
+      let liftX = 0, liftY = 0;
+      if (r < 0.46 && gust) {
+        const cycle = seconds * (0.29 + r * 0.46) + 77 * r + (y + h / 2) / (half * 3);
+        const phase = (cycle - Math.floor(cycle)) * 5;
+        if (phase < 1) {
+          const arc = 4 * phase * (1 - phase);
+          const hop = gust * (1 - 1.72 * r) * arc * arc;
+          liftX = hop * wind * (0.35 + 1.4 * phase);
+          liftY = hop * (1.6 * phase - 1.28);
+        }
+      }
       const px = w / 2 + mix(x + half * bend * (1 - spread), side * (w / 2 - bank), part)
-        + state[p] + jitter * (r - 0.5);
+        + state[p] + liftX + jitter * (r - 0.5);
       const py = h / 2 + y * (1 + 0.19 * part) + lift - scroll
-        + state[p + 1] + jitter * (r * 63.7 - Math.floor(r * 63.7) - 0.5);
+        + state[p + 1] + liftY + jitter * (r * 63.7 - Math.floor(r * 63.7) - 0.5);
       positions[k] = px;
       positions[k + 1] = py;
       positions[k + 2] = r;
@@ -141,7 +156,7 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
     const impulse = (1 - drag) / 14;
     const dx = stroke?.dx ?? 0, dy = stroke?.dy ?? 0;
     const length2 = Math.max(1, dx * dx + dy * dy);
-    const carry = 0.32 / Math.sqrt(length2 + 25);
+    const carry = 0.42 / Math.sqrt(length2 + 25);
     for (let i = 0, k = 0, p = 0; i < count; i++, k += 3, p += 4) {
       if (!lighting[2 * i + 1]) continue;
       const x = positions[k], y = positions[k + 1], seed = positions[k + 2];
@@ -149,7 +164,9 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
       const ix = Math.floor(gx), iy = Math.floor(gy);
       const j = iy * cols + ix, u = gx - ix, v = gy - iy;
       const light = sample(reflection, j, cols, u, v);
-      lighting[2 * i] = 255 * clamp(light + 0.32 * (seed - 0.5));
+      // Each grain keeps its own reflectivity as it rolls across a ridge.
+      const facet = seed * 41 - Math.floor(seed * 41);
+      lighting[2 * i] = 255 * clamp(0.18 + 0.78 * light + 0.72 * (facet - 0.5));
       if (!dt) continue;
 
       // Pressure sends grains downhill. Friction damps their inertia while
@@ -161,14 +178,15 @@ export function createSand(w: number, h: number, modes: Float32Array[]) {
         const along = clamp((ex * dx + ey * dy) / length2);
         const sx = ex - dx * along, sy = ey - dy * along;
         const q = sx * sx + sy * sy;
-        const reach = radius * (0.8 + 0.2 * seed);
+        const reach = radius * (0.64 + 0.36 * seed);
         if (q < reach * reach) {
           disturbed[i] = 1;
           const falloff = 1 - q / (reach * reach);
           const force = reach * (72 + 87 * seed) * falloff * falloff;
           const inv = 1 / Math.sqrt(q + 1);
-          fx = force * (sx * inv + dx * carry);
-          fy = force * (sy * inv + dy * carry);
+          const scatter = (facet - 0.5) * 0.7;
+          fx = force * ((sx - scatter * sy) * inv + dx * carry);
+          fy = force * ((sy + scatter * sx) * inv + dy * carry);
         }
       }
       // A stroke on a paused plate wakes up only the grains in its path.

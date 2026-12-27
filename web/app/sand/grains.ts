@@ -27,8 +27,8 @@ function pixel(rgb: number) {
 }
 // One ordered screen for both drawing paths, anchored in device pixels.
 const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-// Low ranks take colour first. Overlapping grains fill in the rest of the screen.
-const weights = bayer.map((v) => 2 ** (1.72 - 0.4 * (v + 0.5)));
+// Keep the ordered dither between grains without turning their centres to haze.
+const weights = bayer.map((rank) => 1 - 0.46 * (rank / 15));
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 function pattern(w: number, h: number, n: number, mode: number) {
@@ -116,7 +116,8 @@ varying float tone;
 varying float opacity;
 void main() {
   gl_Position = vec4(2.*position.x/size.x - 1., 1. - 2.*position.y/size.y, 0., 1.);
-  gl_PointSize = max(1., (.83 + .34*fract(position.z * 113.7))*diameter);
+  float grit = fract(position.z * 113.7) * fract(position.z * 91.);
+  gl_PointSize = max(1., (.58 + 1.15*grit)*diameter);
   tone = lighting.x;
   opacity = lighting.y;
 }`;
@@ -134,8 +135,8 @@ void main() {
   if (falloff <= 0. || opacity <= 0.) discard;
   ivec2 at = ivec2(gl_FragCoord.xy / cell) & ivec2(3);
   float weight = screen4[at.y][at.x];
-  float lit = clamp(tone - dot(d,vec2(.16,.24)) - .11*(1.-falloff), 0., 1.);
-  gl_FragColor = vec4(mix(lowInk,highInk,lit), min(1.,weight*falloff)*opacity);
+  float lit = clamp(tone - dot(d,vec2(.16,.24)), 0., 1.);
+  gl_FragColor = vec4(mix(lowInk,highInk,lit), min(1., 2.4*falloff)*weight*opacity);
 }`;
 
 export function attach(canvas: HTMLCanvasElement) {
@@ -225,7 +226,9 @@ export function attach(canvas: HTMLCanvasElement) {
       if (!opacity) continue;
       const px = positions[i] * width / w;
       const py = positions[i + 1] * height / h;
-      const radius = uniforms.diameter.value * (0.415 + 0.17 * ((positions[i + 2] * 113.7) % 1));
+      const seed = positions[i + 2];
+      const grit = ((seed * 113.7) % 1) * ((seed * 91) % 1);
+      const radius = Math.max(0.5, uniforms.diameter.value * (0.58 + 1.15 * grit) / 2);
       for (let row = Math.max(0, Math.floor(py - radius)); row < Math.min(height, py + radius); row++) {
         const band = ((height - 1 - row) & 3) * 4;
         const dy = (row + 0.5 - py) / radius;
@@ -233,8 +236,8 @@ export function attach(canvas: HTMLCanvasElement) {
           const dx = (col + 0.5 - px) / radius;
           const falloff = 1 - dx * dx - dy * dy;
           if (falloff <= 0) continue;
-          const alpha = Math.min(1, weights[band + (col & 3)] * falloff) * opacity;
-          const tone = clamp(lighting[j] / 255 - 0.16 * dx - 0.24 * dy - 0.11 * (1 - falloff));
+          const alpha = Math.min(1, 2.4 * falloff) * weights[band + (col & 3)] * opacity;
+          const tone = clamp(lighting[j] / 255 - 0.16 * dx - 0.24 * dy);
           const red = 255 * (low.r + (high.r - low.r) * tone);
           const green = 255 * (low.g + (high.g - low.g) * tone);
           const blue = 255 * (low.b + (high.b - low.b) * tone);
@@ -324,7 +327,7 @@ export function attach(canvas: HTMLCanvasElement) {
     if (w === width && h === height) return schedule();
     w = width;
     h = height;
-    const cell = w < 600 ? 1.15 : 1.65;
+    const cell = w < 600 ? 1 : 1.2;
     // Software draws one sample per dither cell, regardless of pixel density.
     const ratio = renderer ? Math.min(devicePixelRatio || 1, 2, Math.sqrt(2800000 / (w * h))) : 1 / cell;
     const widthPx = Math.round(w * ratio),
@@ -339,7 +342,7 @@ export function attach(canvas: HTMLCanvasElement) {
     const n = Math.min(renderer ? 202000 : 48000, Math.max(26000, Math.round(w * h * (w > h ? 0.17 : 0.26))));
     uniforms.cell.value = Math.max(1, Math.round(ratio * cell));
     uniforms.size.value.set(w, h);
-    uniforms.diameter.value = ratio * Math.min(renderer ? 4.25 : 4.5, 1.38 * Math.sqrt((w * h) / n));
+    uniforms.diameter.value = ratio * Math.min(3.5, 0.97 * Math.sqrt((w * h) / n));
     sand = createSand(w, h, modes.map((_, index) => pattern(w, h, n, index)));
     points.geometry.dispose();
     points.geometry = new BufferGeometry();
