@@ -27,6 +27,13 @@ from mywhisper import config
 from mywhisper.asr.live import FRAME, LiveBackend, dictionary_words
 
 
+def configure_hosted_worker():
+    # Dedicated server process only. Node also passes NODE_OPTIONS to its
+    # speech subprocess. No changes to the archive or the local trial.
+    options = os.environ.get("NODE_OPTIONS", "")
+    os.environ["NODE_OPTIONS"] = f'{options} --require="{HERE / "profile.cjs"}"'.strip()
+
+
 def load(cfg):
     backend = LiveBackend(dict(cfg["model"], live=cfg["asr"]["live"]))
     backend.words = dictionary_words(config.merged_dictionary(cfg))
@@ -54,6 +61,9 @@ class Trial:
         self.cfg = config.load(PACKAGE / "config-linux.yaml")
         self.seconds = self.cfg["recording"]["max_seconds"]
         if hosted:
+            # The web service has no GPU. Select the CPU directly so its
+            # worker can use the hosted buffering settings from profile.cjs.
+            self.cfg["asr"]["live"]["device"] = "cpu"
             self.seconds = min(self.seconds, RELEASE["trialSeconds"])
         self.engine = load(self.cfg)
         self.turn = asyncio.Lock()
@@ -176,6 +186,8 @@ def main():
     local = f"http://127.0.0.1:{port}"
     if args.origin and not args.origin.startswith("https://"):
         cli.error("Remote trials require the HTTPS origin of the website.")
+    if args.hosted:
+        configure_hosted_worker()
     app = web.Application()
     trial = Trial("https://svara.siddhvasudev.com" if args.hosted else args.origin or local, hosted=args.hosted)
     app.router.add_get("/dictate/" + RELEASE["tag"], trial.handle)

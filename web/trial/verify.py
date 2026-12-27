@@ -16,7 +16,7 @@ if not PYTHON.exists():
 if Path(sys.executable).resolve() != PYTHON:
     os.execv(PYTHON, [str(PYTHON), "-I", "-B", str(Path(__file__).resolve()), *sys.argv[1:]])
 
-from server import FRAME, RELEASE, Trial, np, web
+from server import FRAME, PACKAGE, RELEASE, Trial, config, configure_hosted_worker, load, np, web
 from aiohttp.test_utils import TestClient, TestServer
 from window import record
 
@@ -49,38 +49,61 @@ class Clip:
         return data.reshape(-1, 1), False
 
 
-async def check(trial, client, url, path):
+def desktop(paths):
+    # Collect references before enabling the server-only worker profile.
+    # Running the candidate on both sides would hide recognition regressions.
+    cfg = config.load(PACKAGE / "config-linux.yaml")
+    cfg["asr"]["live"]["device"] = "cpu"
+    engine = load(cfg)
+    results = {}
+    try:
+        for path in paths:
+            clip = Clip(path)
+            changes = []
+            results[path] = record(engine, clip, clip.stop, changes.append)
+            if not changes or not results[path]:
+                raise AssertionError(f"{path.name} missing desktop result or live updates")
+    finally:
+        engine.close()
+    return results
+
+
+async def check(trial, client, url, path, direct):
     clip = Clip(path)
-    changes = []
-    direct = await asyncio.to_thread(record, trial.engine, clip, clip.stop, changes.append)
     async with client.ws_connect(url, origin=trial.origin) as socket:
         assert await socket.receive_json() == {"ready": RELEASE["sha256"], "seconds": trial.seconds}
 
+        stopped = first = None
+
         async def feed():
+            nonlocal stopped
             with clip:
                 while not clip.stop.is_set():
                     frame, _ = await asyncio.to_thread(clip.read, FRAME)
                     await socket.send_bytes(frame.tobytes())
+            stopped = time.monotonic()
             await socket.send_str("stop")
 
-        live = False
         result = None
         async with asyncio.TaskGroup() as tasks:
-            sender = tasks.create_task(feed())
+            tasks.create_task(feed())
             async for message in socket:
                 event = message.json()
                 if "update" in event:
                     assert event["update"].startswith(event["committed"])
-                if event.get("update") and not sender.done():
-                    live = True
+                if event.get("update") and first is None and stopped is None:
+                    first = time.monotonic() - clip.start
                 if "final" in event:
                     result = event["final"]
-        if not changes or not live or not direct or result != direct:
+        if first is None or stopped is None or result != direct:
             raise AssertionError(f"{path.name} failed desktop comparison")
-        print(f"{path.name} matched desktop with live updates", flush=True)
+        print(f"{path.name} matched desktop, first text {first:.2f}s, "
+              f"after stop {time.monotonic() - stopped:.2f}s", flush=True)
 
 
 async def main(paths):
+    references = await asyncio.to_thread(desktop, paths)
+    configure_hosted_worker()
     app = web.Application()
     trial = Trial("https://svara.siddhvasudev.com", hosted=True)
     url = "/dictate/" + RELEASE["tag"]
@@ -96,7 +119,7 @@ async def main(paths):
                 assert (await client.get(url, headers=headers)).status == 403
             print("Hosted trial rejects missing and untrusted origins", flush=True)
             for path in paths:
-                await check(trial, client, url, path)
+                await check(trial, client, url, path, references[path])
     finally:
         trial.engine.close()
 

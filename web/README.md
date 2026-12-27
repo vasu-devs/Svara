@@ -12,7 +12,7 @@ The live trial runs the Linux package named in `trial/release.json`. All downloa
 
 **Try in browser** warms the same-origin service with an empty HTTP request. It does not reserve a session or access the microphone. During capture the meter reads the local input level. The original sand remains visible. When repeated slow frames would delay transcript updates, the plate holds its position until the trial closes. The site renders the engine’s tentative suffix at 50% opacity. For CPU updates with no tentative suffix, words remain dim until repeated in the next update, ignoring case and punctuation. This indicates agreement between updates, not a numerical probability. Recording stops immediately on **Stop**. Further updates can arrive until the engine returns its final editable text. CPU updates arrive in phrases and can trail a desktop GPU.
 
-The browser controls the microphone and shows the result in the page. Desktop shortcuts, output to other apps and personal dictionary changes remain on the desktop. Different capture devices, input timing and acceleration can affect recognition. The packaged `--check` forces CPU recognition. The trial and its comparison use the default automatic setting.
+The browser controls the microphone and shows the result in the page. Desktop shortcuts, output to other apps and personal dictionary changes remain on the desktop. Different capture devices, input timing and acceleration can affect recognition. The website runs the released CPU path. The local trial keeps the desktop’s automatic acceleration setting.
 
 ### Local development
 
@@ -28,9 +28,13 @@ python3 trial/server.py --open
 
 Pass an existing Linux Arch package as the argument to `prepare.py` to skip downloading it. The service uses the package's Python, NumPy, Node, engine and defaults. It stages aiohttp separately. Runtime files live under `trial/.runtime` unless `SVARA_TRIAL_HOME` is set. The desktop engine prepares its model cache on first use. Set `SVARA_ENGINE_DIR` to a dedicated prepared cache to work offline.
 
-Open [the trial](http://127.0.0.1:8716/Svara/) and choose **Try in browser**, then **Record**. The loopback service accepts one active recording and keeps no recording or transcript history. Ctrl+C stops the service. The verifier uses the release's window recording function with the repository's three WAVs or explicit WAV paths, compares the streamed result and requires live text. It runs headlessly without a physical microphone or shortcuts.
+Open [the trial](http://127.0.0.1:8716/Svara/) and choose **Try in browser**, then **Record**. The loopback service accepts one active recording and keeps no recording or transcript history. Ctrl+C stops the service. The verifier first runs the release’s CPU recording function with the repository’s three WAVs or explicit WAV paths. It then starts the hosted worker separately, requires an exact transcript match and reports the time to first text and the wait after Stop. It runs headlessly without a physical microphone or shortcuts.
 
 ### Hosted trial
+
+The browser sends speech in 100 ms frames. On the server, Parakeet Unified English (0.6B, Q8_0) decodes overlapping windows. Its [default stream](https://github.com/handy-computer/transcribe.cpp/blob/main/docs/models/parakeet-unified-en-0.6b.md#streaming) can process 7.68 seconds for each 1.04 seconds of new speech. When a pass takes longer than that step, the queued work grows until Stop.
+
+`trial/profile.cjs` sets the CPU window on the packaged worker’s `begin` message. Each pass takes up to 1.52 seconds of preceding audio, 1.12 seconds of new speech and 0.48 seconds of lookahead. The first pass needs 1.60 seconds of audio, plus processing and network time. The recognizer keeps its decoder state across windows. This is a custom configuration in 80 ms increments. The release binaries, weights, silence filtering, text cleanup and offline passes remain unchanged. Window boundaries can change recognition, so check accuracy on representative speech as well as timing after upgrades.
 
 [Vercel Services](https://vercel.com/docs/services) routes `/dictate/*` to the container and the remaining paths to Next.js. Both ship together. The container verifies the official Linux archive, stages the desktop runtime and downloads the pinned Parakeet, Silero and cleanup files at build time. The files stay on the service. Update the model pins in `trial/models.py` when changing the engine. Enable [large functions](https://vercel.com/docs/functions/limitations#large-functions) with `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` for the build on older projects.
 
@@ -53,6 +57,8 @@ The site uses Next.js 16, React 19 and Node.js 20.9 or later. The visits API is 
 ## Check before publishing
 
 With Playwright for Python and Chromium installed, run `python3 trial/check_site.py` from `web/` to check the published site. The test uses a clean profile and the repository’s public short benchmark as a simulated microphone. It exercises the hosted engine, the microphone indicator, live text, final text and the clipboard. It fails on an installer or model request and on calls to a local speech service. Use `--site https://...` to check a different public Svara deployment.
+
+For sustained speech, run `python3 trial/check_site.py --sustained`. It combines public fixtures in a temporary WAV, feeds about 24 seconds at speaking pace and checks text against the corpus. The regression test requires at least 80% of the words on screen before Stop and the editable result within four seconds of Stop. These are test thresholds. Timing varies with server load and distance.
 
 - Check both routes at phone and desktop widths. Test the theme switch and reload, drag, tap, keyboard navigation, reduced motion, Canvas 2D and a full pattern cycle.
 - Check **See it work**, replay, both sand margins during scroll, the six desktop downloads, setup instructions and the Linux copy button.

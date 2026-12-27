@@ -13,7 +13,7 @@ RUN python prepare.py && python models.py
 
 FROM base
 COPY --from=build --chown=65534:65534 /trial/.runtime .runtime
-COPY server.py prepare.py release.json ./
+COPY server.py prepare.py release.json profile.cjs ./
 USER 65534:65534
 EXPOSE 80
 CMD ["python", "server.py", "--hosted"]
