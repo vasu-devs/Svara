@@ -1,4 +1,32 @@
-# Svara on Linux (Wayland / Hyprland)
+# Svara on Linux
+
+## AppImage for x86-64
+
+[Download Svara](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.AppImage) · [SHA-256 checksum](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.AppImage.sha256)
+
+The AppImage includes Python, Node.js, the compiled speech engine, PortAudio and the Wayland clipboard tools. It runs on modern x86-64 Linux with glibc and ALSA. The first launch downloads the English model and supporting files, about 730 MB. Later launches can use the cached model offline.
+
+Quit an older copy first. In your file manager, allow the downloaded file to run as a program and open it. From your download directory, the equivalent commands are
+
+```sh
+chmod +x Svara-Linux-x64.AppImage
+./Svara-Linux-x64.AppImage
+```
+
+If your system cannot mount AppImages, use the [AppImage runtime’s extraction option](https://docs.appimage.org/user-guide/troubleshooting/fuse.html).
+
+```sh
+./Svara-Linux-x64.AppImage --appimage-extract-and-run
+```
+
+- **On Hyprland** with `hyprctl` and write access to `/dev/uinput`, hold the Copilot key to dictate into the focused field. Double-tap for hands-free typing. To use Right Alt instead, edit `recording.hotkey` in `~/.config/svara/config-linux.yaml` and restart Svara. For a terminal launch, Ctrl+C quits.
+- **On other desktops** with X11 or XWayland, Svara opens a window. Press **Record**, speak, press **Stop**, then **Copy text**. You can edit the result before copying. Keep the window open until you paste. Use `./Svara-Linux-x64.AppImage --window` to choose this mode on Hyprland too. The window needs no global keyboard permissions.
+- **Local data** uses `$XDG_CONFIG_HOME/svara/config-linux.yaml` for settings and `$XDG_DATA_HOME/svara/` for engine files (`engine`) and global dictation history and logs (`appimage`). The default data directory is `~/.local/share/svara`. Replacing the executable leaves your settings in place.
+- **Diagnostics** include `--help`, `--list-devices` and `--doctor`. Run `--test 5` only when you want to record five seconds from the microphone.
+
+See the [packaging guide](desktop/linux/README.md) for build details and verification limits.
+
+## Source installation for Hyprland
 
 A source build of the same app, with an engine that corrects itself while you
 speak: say "send it to Alice, sorry, to Bob" and the text field ends up with

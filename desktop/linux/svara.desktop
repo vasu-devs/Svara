@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Svara
+Comment=Dictate and correct text on this computer
+Exec=AppRun
+Icon=svara
+Categories=AudioVideo;Audio;
+Terminal=false

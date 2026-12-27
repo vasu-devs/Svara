@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+app=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
+export PATH="$app/usr/bin:$PATH"
+export TCL_LIBRARY="$app/usr/lib/tcl9.0" TK_LIBRARY="$app/usr/lib/tk9.0"
+exec "$app/usr/bin/python3.12" -I -B "$app/usr/svara/entry.py" "$@"

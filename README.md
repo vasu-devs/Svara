@@ -17,9 +17,9 @@ The live preview runs locally on Windows, macOS and Linux.
 | --- | --- | --- |
 | Windows x64 | [ZIP](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Windows-x64.zip) | Right Alt |
 | macOS on Apple silicon | [ZIP](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-macOS-arm64.zip) | Right Option |
-| Linux x64 with Hyprland | [Source and launcher](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.tar.gz) | Copilot or a key you configure |
+| Linux x64 | [AppImage](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.AppImage) · [Source and launcher](https://github.com/vasu-devs/Svara/releases/download/v0.9.0-desktop/Svara-Linux-x64.tar.gz) | Copilot on Hyprland, or Record and Copy in the window |
 
-Hold the key to dictate and release to insert the sentence. Double-tap for hands-free live typing and tap once to finish. The first launch downloads the local English speech model. Windows and macOS include Python and Node.js. See the [desktop guide](desktop/README.md) for permissions, local storage and verification, or the [Linux guide](LINUX.md) for dependencies and key bindings.
+Hold the key to dictate and release to insert the sentence. Double-tap for hands-free live typing and tap once to finish. The first launch downloads the local English speech model. The Windows and Mac downloads and Linux AppImage include Python and Node.js. See the [desktop guide](desktop/README.md) for permissions, local storage and verification, or the [Linux guide](LINUX.md) for dependencies and key bindings.
 
 The Windows preview is unsigned. The Mac preview uses an ad-hoc signature and has not been notarized by Apple. Either system may block first launch.
 
