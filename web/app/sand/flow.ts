@@ -1,5 +1,4 @@
 import { resonance, sample } from "./resonance";
-import { lettering } from "./print";
 import { sculpture } from "./microphone";
 import type { SandFactory, Stroke } from "./simulation";
 
@@ -10,7 +9,14 @@ function ease(x: number) {
   return t * t * (3 - 2 * t);
 }
 
-export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
+export type Arrangement = {
+  mx: number; my: number; scale: number;
+  left: number; right: number; top: number; floor: number;
+  logo: { x: number; top: number; width: number; height: number };
+  stacked: boolean; navY: number; creditsY: number;
+};
+
+export function pageFlow(sand: Sand, w: number, h: number) {
   const { modes: [a, b, c, d], page, colors, lighting } = sand;
   const n = colors.length / 3;
   const half = Math.min(w, h) / 2;
@@ -33,41 +39,18 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
   let prevInk = inks;
   const alpha = new Float32Array(n);
   const delay = new Float32Array(n);
-  const mark = story.querySelector(".imprint")!;
-  const mic = story.querySelector(".instrument")!;
-  const download = story.querySelector("#download")!;
+  let fixedShapes = false;
   const cloud = sculpture();
-  let letters = lettering(mark);
+  // Distribute each pair across its whole slice of the glyph. Choosing
+  // two arbitrary pixels left thin strokes ragged and broke the serifs.
+  const glyphSamples = new Float32Array(n);
+  let lastLayout: Arrangement | undefined;
   let turn = .32, turning = false;
   let fade = 0;
   const lastBlend = new Float32Array(4);
   let lastScroll = -1, lastAngle = 0, lastTime = -1;
-  let mx = 0, my = 0, scale = 1, left = 0, floor = 0, right = 0, top = 0;
-  let logo: DOMRect;
-  const nav = story.querySelector("footer nav")!;
-  const credits = story.querySelector("footer > p")!;
-  let stacked = false, navY = 0, creditsY = 0;
   const metal = [0xb640ec,0xff407e,0xff672c,0xffaf1d,0xffe145,0xfff8bb,0xfffce5,0xfffeef];
 
-  function measure() {
-    lastScroll = -1;
-    const m = mic.getBoundingClientRect(), text = download.getBoundingClientRect();
-    mx = m.left + m.width / 2;
-    my = m.top + scrollY + m.height / 2;
-    scale = Math.min(m.width / 500, m.height / 555);
-    logo = mark.getBoundingClientRect();
-    logo.y += scrollY;
-    stacked = text.top >= m.bottom;
-    navY = nav.getBoundingClientRect().top + scrollY + nav.clientHeight / 2;
-    creditsY = credits.getBoundingClientRect().top + scrollY;
-    if (letters) story.dataset.sand = "";
-    else delete story.dataset.sand;
-    left = text.left;
-    right = text.right;
-    floor = text.bottom + scrollY;
-    top = text.top + scrollY;
-  }
-  measure();
   // Interleave the three destinations across the entire angle-sorted bed.
   // A grain keeps its original seed, velocity and index through every pose.
   for (let i = 0, k = 0; i < n; i++, k += 3) {
@@ -80,8 +63,10 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
       const light = cloud[j + 3] + (seed - .5) * .35;
       tint = metal[Math.floor(clamp(light) * (metal.length - 1))];
     } else if (i % 5 < 4) {
+      const pair = Math.floor(i / 5) * 2 + (i % 5 - 2);
+      glyphSamples[i] = (pair + seed) / Math.ceil(n * .4);
       // The scan runs top to bottom. Break up the warm edge with noise.
-      const heat = .65 * seed + .35 * ((seed * 141) % 1);
+      const heat = .65 * glyphSamples[i] + .35 * ((seed * 141) % 1);
       tint = heat < .59 ? 0xfffce6 : heat < .76 ? 0xffdc46 : heat < .88 ? 0xff9348 : 0xff5384;
     } else continue;
     inks[k] = tint >> 16;
@@ -94,11 +79,17 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
     paper[k + 2] = dark;
   }
 
-  function place(scroll: number, blend: Float32Array, stroke: Stroke | null, still: boolean, seconds: number) {
+  function place(layout: Arrangement, letters: Float32Array | undefined, light: boolean,
+    scroll: number, blend: Float32Array, stroke: Stroke | null, still: boolean, seconds: number) {
+    const { mx, my, scale, left, right, floor, top, logo, stacked, navY, creditsY } = layout;
+    if (layout !== lastLayout) {
+      lastLayout = layout;
+      lastScroll = -1;
+    }
     const travel = scroll / h;
     const t = ease((travel - .22) / (stacked ? .46 : .56));
     const color = ease((t - .42) / .54);
-    const palette = document.documentElement.dataset.theme === "light" ? paper : inks;
+    const palette = light ? paper : inks;
     const colorsChanged = color !== fade || palette !== prevInk;
     if (colorsChanged) {
       for (let i = 0; i < hero.length; i++) colors[i] = hero[i] + (palette[i] - hero[i]) * color;
@@ -120,6 +111,10 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
       blend[1] === lastBlend[1] && blend[2] === lastBlend[2] && blend[3] === lastBlend[3]) {
       return colorsChanged;
     }
+    // Only the side banks follow the pattern once the objects have landed.
+    // Keep pressure and brushing live on all grains in the next physics step.
+    const banksOnly = t === 1 && fixedShapes && lastScroll === scroll && lastAngle === turn;
+    fixedShapes = t === 1;
     lastTime = waveTime;
     if (rippling) waves.update(seconds, 1 - t, blend);
     lastScroll = scroll;
@@ -140,7 +135,8 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
     const hideMic = Math.abs(cy - h / 2) > h / 2 + scale * 400;
     const hideMark = !form || wordTop + logo.height < -100;
 
-    for (let i = 0, k = 0; i < n; i++, k += 3) {
+    const stride = banksOnly ? 5 : 1;
+    for (let i = stride - 1, k = i * 3; i < n; i += stride, k += stride * 3) {
       const seed = a[k + 2];
       const slot = i % 5;
       if (t === 1 && slot < 4 && (slot < 2 ? hideMic : hideMark)) {
@@ -204,8 +200,8 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
         const j = Math.floor(i / n * (cloud.length / 4)) * 4;
         const ax = cloud[j] * cosine + cloud[j + 2] * sine;
         const az = cloud[j + 2] * cosine - cloud[j] * sine;
-        const ay = cloud[j + 1] * .988 + az * .154;
-        const zoom = scale * (1 + .00053 * (.988 * az - .154 * cloud[j + 1]));
+        const ay = cloud[j + 1] * .999 + az * .045;
+        const zoom = scale * (1 + .00053 * (.999 * az - .045 * cloud[j + 1]));
         px += (mx + zoom * ax - x) * progress + flight * (y - h / 2) * .72;
         py += (cy + zoom * ay - py) * progress - flight * (x - mid) * .55;
         opacity = 1 - 2.25 * flight;
@@ -213,13 +209,13 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
         // This part of the plate follows the headline off screen. It
         // gathers again locally as the bottom edge of the page arrives.
         if (form && letters) {
-          const j = Math.min(nLetters - 1, Math.floor(seed * nLetters)) * 2;
+          const j = Math.min(nLetters - 1, Math.floor(glyphSamples[i] * nLetters)) * 2;
           const u = letters[j], v = letters[j + 1];
           const s = (seed * 751) % 1;
-          const scatter = 1.5 + 46 * s ** 26 + (1 - form) * 125;
+          const scatter = 7 * s ** 95 + (1 - form) * 125;
           px = logo.x + u * logo.width + scatter * ((seed * 49) % 1 - .5);
           py = wordTop + v * logo.height + scatter * ((seed * 73) % 1 - .5);
-          opacity = (.92 - .55 * v) * ease(form * 3);
+          opacity = (1 - .34 * v) * ease(form * 3);
         } else {
           opacity = (1 - behind) * ease((h-y) / (scroll * .5));
         }
@@ -255,13 +251,24 @@ export function pageFlow(story: HTMLElement, sand: Sand, w: number, h: number) {
   }
 
   return {
-    measure, place,
+    place,
+    get focus() { return fade; },
     get turning() { return turning; },
-    refreshFont() { letters = lettering(mark); measure(); },
     finish() {
+      // Keep fine details registered to the surface while preserving
+      // larger pointer displacements. Only the side banks drift freely.
+      const { positions } = sand;
       for (let i = 0; i < n; i++) {
         if (rippling) lighting[2 * i] = Math.max(0, Math.min(255, lighting[2 * i] + highlights[i]));
         lighting[2 * i + 1] *= alpha[i];
+        if (fade && i % 5 !== 4 && alpha[i]) {
+          const j = i * 3;
+          const dx = positions[j] - (page[j] * half + w / 2);
+          const dy = positions[j + 1] - (h / 2 - page[j + 1] * half);
+          const lock = .9 * fade * (1 - ease((dx * dx + dy * dy - 50) / 200));
+          positions[j] -= lock * dx;
+          positions[j + 1] -= lock * dy;
+        }
       }
     }
   };

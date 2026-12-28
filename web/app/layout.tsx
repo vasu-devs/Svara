@@ -5,7 +5,7 @@ import "./globals.css";
 
 const display = localFont({
   src: "./newsreader.woff2",
-  weight: "200 800",
+  weight: "400 550",
   variable: "--font-display",
   display: "swap",
 });
@@ -50,7 +50,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${display.variable}`}>
       <head>
-        <link rel="preload" href={BASE + "/sand.wasm"} as="fetch" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: initialTheme }} />
       </head>
       <body>{children}</body>

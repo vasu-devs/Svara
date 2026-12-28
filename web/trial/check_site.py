@@ -55,6 +55,18 @@ def watch_sand(page):
     # Count actual paints on both drawing paths, not animation callbacks.
     page.add_init_script("""
         window.sandPaints = 0;
+        // The offscreen renderer acknowledges a frame only after draw
+        // submission. Keep the draw hooks for browsers without workers.
+        window.Worker = class extends Worker {
+          constructor(url, options) {
+            super(url, options);
+            if (options?.name === "svara-sand") {
+              this.addEventListener("message", ({data}) => {
+                if (data.type === "painted") window.sandPaints++;
+              });
+            }
+          }
+        };
         for (const [proto, name] of [
           [WebGL2RenderingContext.prototype, "drawArrays"],
           [WebGL2RenderingContext.prototype, "drawArraysInstanced"],

@@ -2,7 +2,6 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { attach } from "./grains";
-import { loadSimulation } from "./simulation";
 import styles from "./sand.module.css";
 
 export function ThemeToggle() {
@@ -66,9 +65,9 @@ export function Plate({ children }: { children: ReactNode }) {
     // A lost WebGL canvas cannot be reused as a 2D canvas. Replace it
     // once and keep the interactive simulation even if the GPU stays busy.
     const element = canvas.current!;
-    const fallback = () => setSoftware(true);
-    element.addEventListener("webglcontextlost", fallback);
     let disposed = false;
+    const fallback = () => { if (!disposed) setSoftware(true); };
+    element.addEventListener("webglcontextlost", fallback);
     function reveal() {
       const opening = element.nextElementSibling;
       if (opening instanceof HTMLCanvasElement && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -77,10 +76,11 @@ export function Plate({ children }: { children: ReactNode }) {
       } else setPainted(true);
     }
     let field: ReturnType<typeof attach> | undefined;
-    void loadSimulation().then(({ createSand, engine }) => {
+    // Strict Mode can replay effects before the first task runs. Transfer
+    // a canvas only once, after that initial cleanup has had a chance to run.
+    queueMicrotask(() => {
       if (disposed) return;
-      element.dataset.simulation = engine;
-      field = attach(element, createSand, software, reveal);
+      field = attach(element, software, reveal, fallback);
       player.current = field;
       recolor();
     });

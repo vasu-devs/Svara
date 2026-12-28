@@ -9,9 +9,9 @@ function instrument() {
   const random = () => ((state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296);
   const sample = () => random() * 2 - 1;
   function grain(x: number, y: number, z: number, nx: number, ny: number, nz: number, metal = 1) {
-    if (nz < -0.39) return;
+    if (nz < -0.12) return;
     const s = random();
-    const haze = 1.25 + 59 * s ** 35;
+    const haze = .16 + 14 * s ** 75;
     const light = clamp(0.38 + 0.46 * nz - 0.24 * ny - 0.29 * nx + 0.23 * Math.cos(9 * nx + 1.8 * ny + 0.1)) * metal;
     data[at++] = x + haze * sample();
     data[at++] = y - 70 + haze * sample();
@@ -21,7 +21,8 @@ function instrument() {
 
   // An elliptical grille with a solid centre rib, fluted cap and horizontal slots.
   for (let i = 0; i < 43500; i++) {
-    const a = TAU * random(), b = sample();
+    // Uniform angular and vertical coverage preserves the grille bars.
+    const a = TAU * ((.754877666 * i) % 1), b = 2 * ((.569840291 * i) % 1) - 1;
     let y = b * 165;
     const theta = Math.max(0, Math.abs(y) - 91) / 74 * Math.PI / 2;
     const r = Math.cos(theta);
@@ -31,14 +32,14 @@ function instrument() {
     y = Math.sign(b) * (Math.min(Math.abs(y), 91) + 51 * Math.sin(theta));
     const slot = Math.abs(Math.abs(y) % 21 - 10.5);
     const side = Math.abs(nz) > 0.27 && Math.abs(x) > 11;
-    const vent = (Math.abs(y) < 104 ? side && slot < 6.0 :
+    const vent = (Math.abs(y) < 104 ? side && slot < 6.5 :
       Math.abs(y) > 112 && Math.abs(x) < 70 && Math.abs(Math.abs(x) % 19 - 9.5) < 4.4);
-    if (vent && random() > 0.037) continue;
+    if (vent) continue;
     const band = Math.abs(x) < 11 && Math.abs(y) < 104;
     if (band) z += 3;
-    const tilt = -0.125;
+    const tilt = -0.045;
     const c = Math.cos(tilt), s = Math.sin(tilt);
-    grain(x, y * c - z * s, z * c + y * s, nx, ny, nz, vent ? 0.16 : band ? 1.18 : 1);
+    grain(x, y * c - z * s, z * c + y * s, nx, ny, nz, band ? 1.18 : 1);
   }
 
   // The support and the screws are round tubes.
