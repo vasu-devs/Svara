@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { attach } from "./grains";
 import { loadSimulation } from "./simulation";
 import styles from "./sand.module.css";
@@ -51,7 +51,8 @@ export function ThemeToggle() {
   );
 }
 
-export function Plate() {
+export function Plate({ children }: { children: ReactNode }) {
+  const [painted, setPainted] = useState(false);
   const [software, setSoftware] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<ReturnType<typeof attach> | null>(null);
@@ -68,11 +69,18 @@ export function Plate() {
     const fallback = () => setSoftware(true);
     element.addEventListener("webglcontextlost", fallback);
     let disposed = false;
+    function reveal() {
+      const opening = element.nextElementSibling;
+      if (opening instanceof HTMLCanvasElement && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const fade = opening.animate({ opacity: [1, 0] }, { duration: 180, fill: "forwards" });
+        fade.onfinish = () => { if (!disposed) setPainted(true); };
+      } else setPainted(true);
+    }
     let field: ReturnType<typeof attach> | undefined;
     void loadSimulation().then(({ createSand, engine }) => {
       if (disposed) return;
       element.dataset.simulation = engine;
-      field = attach(element, createSand, software);
+      field = attach(element, createSand, software, reveal);
       player.current = field;
       recolor();
     });
@@ -113,6 +121,7 @@ export function Plate() {
           }
         }}
       />
+      {!painted && children}
       <div className={styles.controls}>
         <a href="#example" aria-label="See Svara in action">
           <span>See it work</span>

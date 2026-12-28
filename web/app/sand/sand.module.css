@@ -19,6 +19,11 @@
   height: 100dvh;
   pointer-events: none;
 }
+.cover > canvas.opening {
+  position: absolute;
+  image-rendering: pixelated;
+}
+:global(:root[data-palette]) .opening { filter: grayscale(1); }
 .cover > canvas:focus-visible { outline-offset: -4px; }
 .cover > canvas[data-motion="2d"] { image-rendering: pixelated; }
 .cover nav, .controls {

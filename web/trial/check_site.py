@@ -57,6 +57,7 @@ def watch_sand(page):
         window.sandPaints = 0;
         for (const [proto, name] of [
           [WebGL2RenderingContext.prototype, "drawArrays"],
+          [WebGL2RenderingContext.prototype, "drawArraysInstanced"],
           [CanvasRenderingContext2D.prototype, "putImageData"],
         ]) {
           const draw = proto[name];

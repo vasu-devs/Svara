@@ -50,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${display.variable}`}>
       <head>
+        <link rel="preload" href={BASE + "/sand.wasm"} as="fetch" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: initialTheme }} />
       </head>
       <body>{children}</body>

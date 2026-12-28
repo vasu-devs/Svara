@@ -18,7 +18,8 @@ const morphMs = 16_000 / ambientSpeed;
 export function patternCycle() {
   const blend = new Float32Array([1, 0, 0, 0]);
   const start = blend.slice();
-  let mode = 0, next = 1, elapsed = 0;
+  // Enter in motion. Only a completed pattern gets the full pause.
+  let mode = 0, next = 1, elapsed = 0, delay = 0;
   let manual = false;
 
   function transition(index: number, byHand: boolean) {
@@ -26,12 +27,13 @@ export function patternCycle() {
     elapsed = 0;
     next = index;
     manual = byHand;
+    delay = manual ? 0 : holdMs;
   }
 
   return {
     blend,
     get manual() { return manual; },
-    get holding() { return !manual && elapsed <= holdMs; },
+    get holding() { return delay > 0 && elapsed <= delay; },
     change(step: number, instant: boolean) {
       mode = (mode + step + blend.length) % blend.length;
       if (instant) {
@@ -42,7 +44,6 @@ export function patternCycle() {
     },
     advance(deltaMs: number) {
       elapsed += deltaMs;
-      const delay = manual ? 0 : holdMs;
       if (elapsed <= delay) return;
       const t = Math.min(1, (elapsed - delay) / (manual ? 3200 : morphMs));
       const mix = t * t * (3 - 2 * t);

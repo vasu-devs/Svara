@@ -1,6 +1,6 @@
 import {
   BufferAttribute,
-  BufferGeometry,
+  InstancedBufferGeometry,
   Color,
   DynamicDrawUsage,
   OrthographicCamera,
@@ -26,11 +26,22 @@ uniform float diameter;
 varying float tone;
 varying float opacity;
 void main() {
-  gl_Position = vec4(2.*position.x/size.x - 1., 1. - 2.*position.y/size.y, 0., 1.);
-  float grit = fract(position.z * 113.7) * fract(position.z * 91.);
+  // Nearby grains share a pressure sample. Give each its own stable
+  // offset, size and facet on the GPU, without extra per-frame uploads.
+  vec2 xy = position.xy;
+  float seed = position.z;
+  if (gl_InstanceID > 0) {
+    vec3 offsets = fract(vec3(113.1, 79.3, 231.7) * seed + float(gl_InstanceID) * vec3(.319, .673, .513));
+    offsets += dot(offsets, offsets.yzx + 27.1);
+    offsets = fract((offsets.xxy + offsets.yzz) * offsets.zyx);
+    seed = offsets.z;
+    xy += (offsets.xy - .5) * min(14., min(size.x, size.y) * .019);
+  }
+  gl_Position = vec4(2.*xy.x/size.x - 1., 1. - 2.*xy.y/size.y, 0., 1.);
+  float grit = fract(seed * 113.7) * fract(seed * 91.);
   gl_PointSize = max(1., (.67 + .81*grit)*diameter);
   ink = pigment;
-  tone = lighting.x;
+  tone = lighting.x + .24 * (fract(seed*41.) - .5);
   opacity = lighting.y;
 }`;
 
@@ -57,7 +68,7 @@ void main() {
   gl_FragColor = vec4(color, min(1., 3.2*falloff)*opacity);
 }`;
 
-export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, software = false) {
+export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, software = false, onPaint?: () => void) {
   const story = document.querySelector<HTMLElement>(".story")!;
   const first = new Float32Array([1, 0, 0, 0]);
   let flow: ReturnType<typeof pageFlow>;
@@ -99,7 +110,7 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
   });
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const scene = new Scene();
-  const points = new Points(new BufferGeometry(), material);
+  const points = new Points(new InstancedBufferGeometry(), material);
   points.frustumCulled = false;
   scene.add(points);
 
@@ -230,6 +241,10 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
       }
       renderer.render(scene, camera);
     } else drawFlat(count);
+    if (onPaint) {
+      onPaint();
+      onPaint = undefined;
+    }
     if (moving || settling || flow.turning) schedule();
     else {
       // A stationary hover must stay awake until the pointer leaves.
@@ -284,15 +299,18 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
       image = fallback.createImageData(widthPx, heightPx);
       pixels = new Uint32Array(image.data.buffer);
     }
-    const n = Math.min(renderer ? 202000 : 48000, Math.max(26000, Math.round(w * h * (w > h ? 0.19 : 0.26))));
+    const grains = Math.min(renderer ? 202000 : 40000, Math.max(26000, Math.round(w * h * (w > h ? 0.19 : 0.26))));
+    const copies = renderer ? Math.ceil(grains / 36000) : 1;
+    const n = Math.floor(grains / copies);
     uniforms.cell.value = Math.max(1, Math.round(ratio * cell));
     uniforms.size.value.set(w, h);
-    uniforms.diameter.value = ratio * Math.min(renderer ? 3.1 : 5, 1.1 * Math.sqrt((w * h) / n));
+    uniforms.diameter.value = ratio * Math.min(renderer ? 3.1 : 5, 1.1 * Math.sqrt((w * h) / grains));
     sand = createSand(w, h, n);
     colors = sand.colors;
     flow = pageFlow(story, sand, w, h);
     points.geometry.dispose();
-    points.geometry = new BufferGeometry();
+    points.geometry = new InstancedBufferGeometry();
+    points.geometry.instanceCount = copies;
     if (renderer) {
       points.geometry.setAttribute("pigment", new BufferAttribute(colors, 3, true));
       points.geometry.setAttribute("position", new BufferAttribute(sand.positions, 3).setUsage(DynamicDrawUsage));
@@ -394,11 +412,13 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
   observe.observe(canvas);
   observe.observe(story);
   observe.observe(story.querySelector(".instrument")!);
-  document.fonts.ready.then(() => {
-    if (events.signal.aborted || !flow) return;
-    flow.refreshFont();
-    schedule();
-  });
+  if (document.fonts.status === "loading") {
+    document.fonts.ready.then(() => {
+      if (events.signal.aborted || !flow) return;
+      flow.refreshFont();
+      schedule();
+    });
+  }
   return {
     change,
     recolor,

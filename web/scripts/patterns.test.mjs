@@ -2,8 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { patternCycle } from "../app/sand/resonance.ts";
 
+test("the opening starts moving on its first tick", () => {
+  const cycle = patternCycle();
+  assert.equal(cycle.holding, false);
+  cycle.advance(32);
+  assert.ok(cycle.blend[1] > 0);
+  cycle.advance(32_000 - 32);
+  assert.deepEqual([...cycle.blend], [0, 1, 0, 0]);
+  assert.equal(cycle.holding, true);
+});
+
 test("each pattern holds for 12 seconds, then blends into its neighbour over 32 seconds", () => {
   const cycle = patternCycle();
+  cycle.change(0, true);
   const { blend, advance } = cycle;
   for (let i = 0; i < 4; i++) {
     const current = [0, 0, 0, 0];
@@ -25,6 +36,7 @@ test("each pattern holds for 12 seconds, then blends into its neighbour over 32 
 
 test("a manual change skips the wait, keeps the current mixture and holds on arrival", () => {
   const cycle = patternCycle();
+  cycle.change(0, true);
   cycle.advance(4_000);
   cycle.change(1, false);
   assert.equal(cycle.holding, false);

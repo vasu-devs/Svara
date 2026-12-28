@@ -3,7 +3,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x));
 
 function instrument() {
   // One xyz position and a lighting value per sample. Skip the back-facing surfaces and the grille slots.
-  const data = new Float32Array((174000 + 27000 + 11800 + 12000 + 26500) * 4);
+  const data = new Float32Array((43500 + 6750 + 2950 + 3000 + 6625) * 4);
   let at = 0;
   let state = 7261;
   const random = () => ((state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296);
@@ -20,7 +20,7 @@ function instrument() {
   }
 
   // An elliptical grille with a solid centre rib, fluted cap and horizontal slots.
-  for (let i = 0; i < 174000; i++) {
+  for (let i = 0; i < 43500; i++) {
     const a = TAU * random(), b = sample();
     let y = b * 165;
     const theta = Math.max(0, Math.abs(y) - 91) / 74 * Math.PI / 2;
@@ -42,24 +42,24 @@ function instrument() {
   }
 
   // The support and the screws are round tubes.
-  for (let i = 0; i < 27000; i++) {
+  for (let i = 0; i < 6750; i++) {
     const angle = TAU * random(), u = random() * (Math.PI + 1.23) - 0.615;
     const v = Math.min(Math.PI, Math.max(0, u));
     const nx = Math.cos(v) * Math.cos(angle), ny = Math.sin(v) * Math.cos(angle), nz = Math.sin(angle);
     grain(125 * Math.cos(v) + nx * 9, 63 + 125 * Math.sin(v) - 125 * Math.abs(u - v) + ny * 9, nz * 15, nx, ny, nz);
   }
-  for (let i = 0; i < 11800; i++) {
+  for (let i = 0; i < 2950; i++) {
     const a = TAU * random(), x = 94 + 52 * random(), sign = sample() < 0 ? -1 : 1;
     const r = x < 119 ? 10 : x < 139 ? 19 : 13;
     grain(sign * x, Math.cos(a) * r, Math.sin(a) * r, 0, Math.cos(a), Math.sin(a));
   }
   // Stem and weighted base.
-  for (let i = 0; i < 12000; i++) {
+  for (let i = 0; i < 3000; i++) {
     const a = TAU * random(), y = 190 + 80 * random();
     const r = y < 205 ? 20 : y < 212 ? 17 : y < 251 ? 12 : 20;
     grain(r * Math.sin(a), y, r * Math.cos(a), Math.sin(a), 0, Math.cos(a));
   }
-  for (let i = 0; i < 26500; i++) {
+  for (let i = 0; i < 6625; i++) {
     const a = TAU * random(), r = 107 * Math.sqrt(random());
     const y = 259 + 0.0013 * r * r + (r > 99 ? 6 : 0);
     grain(r * Math.cos(a), y, r * Math.sin(a), 0.65 * Math.cos(a), -0.55, 0.74 * Math.sin(a));

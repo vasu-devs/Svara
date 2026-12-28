@@ -4,6 +4,7 @@ import { Download } from "@/components/Download";
 import { StudioMic } from "@/components/StudioMic";
 import { Trial } from "@/components/Trial";
 import { Imprint } from "./sand/Imprint";
+import { Opening } from "./sand/Opening";
 import { Plate, ThemeToggle } from "./sand/Plate";
 import styles from "./sand/sand.module.css";
 
@@ -42,7 +43,7 @@ export default function Page() {
             <Download base={DOWNLOAD} />
           </div>
         </div>
-        <Plate />
+        <Plate><Opening /></Plate>
       </header>
 
       <div className="story">
