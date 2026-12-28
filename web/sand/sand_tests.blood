@@ -1,0 +1,58 @@
+namespace sand
+
+test "modes share the same grain seeds and repeat exactly" {
+    let count: u64 = 256
+    let colors = Vec.filled<u8>(3 * count, 0)
+    let plates = Vec.filled<f32>(12 * count, 0.0)
+    generate(mut plates, mut colors, 1120.0, 720.0)
+    let original = plates.clone()
+    for i in 0..count {
+        let seed = plates[3*i + 2]
+        assert seed >= 0.0 && seed <= 1.0
+        for mode in 1..4 {
+            assert plates[3*(mode*count + i) + 2] == seed
+        }
+        assert colors[3*i] > 0
+    }
+    generate(mut plates, mut colors, 1120.0, 720.0)
+    assert original == plates
+}
+
+test "height and lighting stay bounded after a stroke on a small screen" {
+    let count: u64 = 2400
+    let colors = Vec.filled<u8>(3 * count, 0)
+    let modes = Vec.filled<f32>(12 * count, 0.0)
+    generate(mut modes, mut colors, 320.0, 600.0)
+    let pos = Vec.filled<f32>(3 * count, 0.0)
+    let light = Vec.filled<u8>(2 * count, 0)
+    let motion = Vec.filled<f32>(4 * count, 0.0)
+    let disturbed = Vec.filled<u8>(count, 0)
+    let grid = Vec.filled<f32>(70 * 126, 0.0)
+    let x = grid.clone()
+    let y = grid.clone()
+    let shade = grid.clone()
+    let frame = Vec.filled<f32>(15, 0.0)
+    let pulse = Vec.filled<f32>(256, 0.0)
+    frame[0] = 1.0
+    frame[7] = 12.0
+    frame[8] = 0.03
+    frame[9] = 1.0
+    for tick in 0..8 {
+        if tick == 1 {
+            frame[10] = 1.0
+            frame[11] = pos[0]
+            frame[12] = pos[1]
+            frame[13] = 10.0
+        }
+        if tick == 7 {
+            frame[5] = 1.0
+            frame[6] = 1.0
+        }
+        let drawn = step(modes, mut pos, mut light, mut motion, mut disturbed, mut grid,
+            mut x, mut y, mut shade, frame, pulse, 70, 5.0, 320.0, 600.0)
+        assert drawn.to_u64() == (if tick == 7 { count / 8 } else { count })
+        if tick == 1 { assert disturbed[0] == 1 }
+        for v in pos { assert v > -1000.0 && v < 1000.0 }
+        for z in grid { assert z >= 0.0 && z < 100.0 }
+    }
+}

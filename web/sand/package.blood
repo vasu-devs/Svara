@@ -1,0 +1,6 @@
+Package {
+    name: "sand"
+    version: "0.1.0"
+    entry: "sand.main"
+    ffi: Ffi { symbols: ["sand_generate", "sand_step"] }
+}

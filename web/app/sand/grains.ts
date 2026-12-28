@@ -11,115 +11,10 @@ import {
   WebGLRenderer,
 } from "three";
 import { screen4 } from "./dither";
-import { createSand, type Stroke } from "./simulation";
+import type { SandFactory, Stroke } from "./simulation";
 
-// The original plate's (3,5) mode first. Grains collect where the two
-// standing waves cancel each other. All distances use half the short side.
-const modes = [
-  [3, 5, 1],
-  [2, 7, -1],
-  [4, 7, 1],
-  [5, 8, -1],
-];
-const patternCount = modes.length;
+const patternCount = 4;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
-
-// Paint the initial plate once. Pigment belongs to the grain, so a stroke
-// or a change of mode carries colour with it. Both renderers use these bytes.
-function pigments(plate: Float32Array) {
-  const rgb = new Uint8Array(plate.length);
-  const inks = [0xffd410, 0xff5b19, 0xff3486, 0x1adca0, 0xfaf8eb];
-  for (let i = 0; i < plate.length; i += 3) {
-    const x = plate[i], y = plate[i + 1], seed = plate[i + 2];
-    const band = Math.sin(x * 1.9 + 1) + Math.cos(y * 2.4 - x) + (seed - 0.5) * 1.65;
-    const index = band > 1.15 ? 0 : band > 0.3 ? 1 : band > -0.6 ? 2 : band > -1.25 ? 3 : 4;
-    const ink = inks[(seed * 71) % 1 < 0.054 ? 4 : index];
-    rgb[i] = ink >> 16;
-    rgb[i + 1] = ink >> 8;
-    rgb[i + 2] = ink;
-  }
-  return rgb;
-}
-
-function pattern(w: number, h: number, n: number, mode: number) {
-  const half = Math.min(w, h) / 2,
-    wide = w / h >= 1.15;
-  const [m, k, sign] = modes[mode];
-  const factor = (Math.PI / 2) * (wide ? 1 : 1.25);
-  // Match grains by angle around the title and distance along the same ray.
-  // Equal probability samples in each mode move together, without row seams.
-  const rays = 1024, steps = 192;
-  const turn = (2 * Math.PI) / rays;
-  const angles = new Float64Array(rays + 1);
-  const radii = new Float32Array(rays * (steps + 1));
-  const limit = (theta: number) =>
-    Math.min(w / Math.abs(Math.cos(theta)), h / Math.abs(Math.sin(theta))) / (2 * half);
-  // The title scales with the short edge, but the download keeps a tap-sized footprint.
-  const tx = wide ? Math.max(1.04, 512 / h) : 0.96;
-  const ty = wide ? 0.27 + 108 / h : Math.max(0.52, 0.31 + 165 / w);
-  const padding = Math.max(18, 0.03 * w);
-  const topY = Math.max(30, h * 0.0165 + 22);
-  function corner(distance: number, width: number, edge: number) {
-    const u = (distance - padding - width / 2) / (width / 2 + 16);
-    const v = (edge - topY) / 24;
-    return clamp((u * u + v * v - 0.45) * 0.75);
-  }
-  for (let i = 0; i < rays; i++) {
-    const theta = (i + 0.5) * turn;
-    const dx = Math.cos(theta), dy = Math.sin(theta);
-    const step = limit(theta) / steps;
-    const offset = i * (steps + 1);
-    let sum = 0;
-    for (let j = 0; j < steps; j++) {
-      const radius = (j + 0.5) * step;
-      const x = radius * dx, y = radius * dy;
-      const px = w / 2 + x * half;
-      const edge = h / 2 - Math.abs(y) * half;
-      const amplitude = Math.cos(x * factor * m) * Math.cos(y * factor * k)
-        + sign * Math.cos(x * factor * k) * Math.cos(y * factor * m);
-      const r2 = (x / tx) ** 2 + (y / ty) ** 2;
-      // Let the same vibration that draws the outer lines cut into the
-      // clearing. Grains pile up where the plate goes quiet near the type.
-      const rim = r2 - 0.2 * amplitude;
-      const title = clamp((rim - 0.86) * 3.8);
-      const left = y > 0 ? corner(px, 48, edge) : 1;
-      const right = y > 0 ? corner(w - px, w > 630 ? 285 : 166, edge) : 1;
-      const center = y > 0 || w <= 630 ? 1 : corner(Math.abs(px - w / 2) + padding + 55, 110, edge);
-      const ridge = 1 / (1 + 620 * amplitude * amplitude) + 0.1 / (1 + 26 * amplitude * amplitude);
-      const density = 0.014 + ridge + 0.23 * Math.exp(-17 * (rim - 1.17) ** 2);
-      // The outer rings span more area than the inner rings.
-      sum += radius * density * title * title * Math.min(left, right, center);
-      radii[offset + j + 1] = sum;
-    }
-    angles[i + 1] = angles[i] + sum * step;
-  }
-
-  const out = new Float32Array(n * 3);
-  let seed = 7421;
-  function random() {
-    return (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  }
-  let ray = 0;
-  for (let i = 0; i < n; i++) {
-    const angleSample = (angles[rays] * (i + random())) / n;
-    while (ray < rays - 1 && angles[ray + 1] <= angleSample) ray++;
-    const theta = (ray + (angleSample - angles[ray]) / (angles[ray + 1] - angles[ray])) * turn;
-    const offset = ray * (steps + 1);
-    const radialSample = random() * radii[offset + steps];
-    let lo = offset, hi = offset + steps;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (radii[mid] <= radialSample) lo = mid;
-      else hi = mid;
-    }
-    const fraction = (radialSample - radii[lo]) / (radii[hi] - radii[lo]);
-    const radius = ((lo - offset + fraction) * limit(theta)) / steps;
-    out[3 * i] = radius * Math.cos(theta);
-    out[3 * i + 1] = radius * Math.sin(theta);
-    out[3 * i + 2] = random();
-  }
-  return out;
-}
 
 const vertexShader = `
 attribute vec2 lighting;
@@ -161,7 +56,7 @@ void main() {
   gl_FragColor = vec4(color, min(1., 3.2*falloff)*opacity);
 }`;
 
-export function attach(canvas: HTMLCanvasElement, software = false) {
+export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, software = false) {
   const story = document.querySelector<HTMLElement>(".story")!;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const gl = software ? null : canvas.getContext("webgl2", { alpha: true, antialias: false, powerPreference: "low-power" });
@@ -285,8 +180,8 @@ export function attach(canvas: HTMLCanvasElement, software = false) {
     fallback.putImageData(image, 0, 0);
   }
 
-  let dictating = false;
-  let slowFrames = 0;
+  let dictating = !!document.querySelector("dialog[open]");
+  let easeUntil = 0;
   function schedule() {
     if (!frame && !document.hidden && !gl?.isContextLost()) frame = requestAnimationFrame(draw);
   }
@@ -294,10 +189,14 @@ export function attach(canvas: HTMLCanvasElement, software = false) {
   function draw(now: number) {
     frame = 0;
     if (document.hidden || !w || !h) return;
-    // Keep the last picture on slower GPUs during a trial. A backed-up
-    // renderer otherwise blocks microphone controls and transcript paints.
-    if (dictating && previous && now - previous > 95) slowFrames++;
-    const still = reduced.matches || (dictating && slowFrames >= 2);
+    // Two late paints used to freeze the plate until the dialog closed.
+    // Give speech a short breather, then retry at normal speed. The slower
+    // cadence itself must never extend the grace period.
+    if (dictating && previous && now - previous > (now < easeUntil ? 145 : 95)) {
+      easeUntil = now + 1500;
+    }
+    const interval = dictating ? (now < easeUntil ? 80 : 48) : 31;
+    const still = reduced.matches;
     const travel = Math.max(0, window.scrollY / h);
     // Finish fading the opening just before the first line reaches the top.
     const t = clamp(travel / 0.92);
@@ -307,7 +206,7 @@ export function attach(canvas: HTMLCanvasElement, software = false) {
     const settling = !still && now < settleUntil;
     // Keep the banks moving while reading. Cap idle drawing at about 30 fps,
     // but never throttle a scroll, stroke, or a requested pattern change.
-    if (cycle && !manual && !settling && now - previous < (dictating ? 48 : 31) && travel === lastTravel) return schedule();
+    if (cycle && !manual && !settling && now - previous < interval && travel === lastTravel) return schedule();
     lastTravel = travel;
     const delta = Math.min(90, Math.max(0, now - previous));
     previous = now;
@@ -389,9 +288,8 @@ export function attach(canvas: HTMLCanvasElement, software = false) {
     uniforms.cell.value = Math.max(1, Math.round(ratio * cell));
     uniforms.size.value.set(w, h);
     uniforms.diameter.value = ratio * Math.min(renderer ? 3.1 : 5, 1.1 * Math.sqrt((w * h) / n));
-    const plates = modes.map((_, index) => pattern(w, h, n, index));
-    colors = pigments(plates[0]);
-    sand = createSand(w, h, plates);
+    sand = createSand(w, h, n);
+    colors = sand.colors;
     points.geometry.dispose();
     points.geometry = new BufferGeometry();
     if (renderer) {
@@ -415,7 +313,7 @@ export function attach(canvas: HTMLCanvasElement, software = false) {
     if (!e.isPrimary) return;
     const x = e.clientX, y = e.clientY;
     if (tap && Math.hypot(x - tap.clientX, y - tap.clientY) > 7) tap = undefined;
-    if (reduced.matches || (dictating && slowFrames >= 2)) return;
+    if (reduced.matches) return;
     if (control(e) || (spread === 1 && Math.min(x, w - x) > gutter + 48)) {
       if (stroke) leave();
       return;
@@ -469,7 +367,7 @@ export function attach(canvas: HTMLCanvasElement, software = false) {
   window.addEventListener("svara:play", replay, options);
   window.addEventListener("svara:trial", () => {
     dictating = !!document.querySelector("dialog[open]");
-    slowFrames = 0;
+    easeUntil = 0;
     cancel();
   }, options);
   document.documentElement.addEventListener("pointerleave", cancel, options);

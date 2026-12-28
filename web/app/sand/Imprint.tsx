@@ -25,8 +25,8 @@ export function Imprint() {
           <stop offset="1" stopColor="var(--grain-low)" />
         </linearGradient>
       </defs>
-      <text x="370" y="222" textAnchor="middle" textLength="740" lengthAdjust="spacingAndGlyphs"
-        fontSize="300" fontWeight="500" letterSpacing="-17" mask="url(#print)" fill="url(#pigment)">
+      <text x="370" y="227" textAnchor="middle" textLength="740" lengthAdjust="spacingAndGlyphs"
+        fontSize="300" fontWeight="465" letterSpacing="-13" mask="url(#print)" fill="url(#pigment)">
         Svara
       </text>
     </svg>

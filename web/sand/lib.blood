@@ -1,0 +1,130 @@
+namespace sand
+
+// Freestanding WebAssembly library. JavaScript owns one instance per plate.
+pub fn main() {}
+
+priv fn unit(x: f64) -> f64 {
+    std.num.clamp(x, 0.0, 1.0)
+}
+
+priv fn square(x: f64) -> f64 {
+    x * x
+}
+
+priv fn magnitude(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn corner(distance: f64, width: f64, edge: f64, padding: f64, top: f64) -> f64 {
+    let u = (distance - padding - width / 2.0) / (width / 2.0 + 16.0)
+    let v = (edge - top) / 24.0
+    unit((u * u + v * v - 0.45) * 0.75)
+}
+
+// Use the same stream in each mode so a grain keeps its radius rank and pigment.
+@overflow(wrap)
+priv fn random(mut seed: u32) -> f64 {
+    seed = seed * 1664525 + 1013904223
+    seed.to_f64() / 4294967296.0
+}
+
+priv fn paint(mut colors: [u8], i: u64, x: f64, y: f64, seed: f64) {
+    let band = std.f64.sin(x * 1.9 + 1.0) + std.f64.cos(y * 2.4 - x) + (seed - 0.5) * 1.65
+    let fleck = seed * 71.0
+    let rgb: u32 = if fleck - std.f64.floor(fleck) < 0.054 { 0xfaf8eb }
+        else if band > 1.15 { 0xffd410 }
+        else if band > 0.3 { 0xff5b19 }
+        else if band > -0.6 { 0xff3486 }
+        else if band > -1.25 { 0x1adca0 }
+        else { 0xfaf8eb }
+    colors[i] = (rgb >> 16).to_u8()
+    colors[i + 1] = ((rgb >> 8) & 255).to_u8()
+    colors[i + 2] = (rgb & 255).to_u8()
+}
+
+priv const RAYS: u64 = 1024
+priv const STEPS: u64 = 192
+
+priv fn limit(w: f64, h: f64, half: f64, x: f64, y: f64) -> f64 {
+    std.num.min(w / magnitude(x), h / magnitude(y)) / (2.0 * half)
+}
+
+// Integrate density along 1,024 rays. The plate is quiet where the two
+// standing waves cancel. Preserve clearings for the title and controls.
+priv fn pattern(mut plate: [f32], mut colors: [u8], mut angles: [f64], mut radii: [f32],
+    w: f64, h: f64, m: f64, k: f64, sign: f64, first: bool) {
+    let half = std.num.min(w, h) * 0.5
+    let wide = w / h >= 1.15
+    let factor = std.f64.PI * (if wide { 0.5 } else { 0.625 })
+    let turn = 2.0 * std.f64.PI / RAYS.to_f64()
+    let tx = if wide { std.num.max(1.04, 512.0 / h) } else { 0.96 }
+    let ty = if wide { 0.27 + 108.0 / h } else { std.num.max(0.52, 0.31 + 165.0 / w) }
+    let padding = std.num.max(18.0, 0.03 * w)
+    let top = std.num.max(30.0, h * 0.0165 + 22.0)
+    let nav: f64 = if w > 630.0 { 285.0 } else { 166.0 }
+    angles[0] = 0.0
+    for i in 0..RAYS {
+        let (dy, dx) = std.f64.sin_cos((i.to_f64() + 0.5) * turn)
+        let step = limit(w, h, half, dx, dy) / STEPS.to_f64()
+        let start = i * (STEPS + 1)
+        radii[start] = 0.0
+        let sum: f64 = 0.0
+        for j in 0..STEPS {
+            let r = (j.to_f64() + 0.5) * step
+            let x = r * dx
+            let y = r * dy
+            let px = w * 0.5 + x * half
+            let edge = h * 0.5 - magnitude(y) * half
+            let wave = std.f64.cos(x * factor * m) * std.f64.cos(y * factor * k)
+                + sign * std.f64.cos(x * factor * k) * std.f64.cos(y * factor * m)
+            let rim = square(x / tx) + square(y / ty) - 0.2 * wave
+            let title = unit((rim - 0.86) * 3.8)
+            let mask = if y > 0.0 {
+                std.num.min(corner(px, 48.0, edge, padding, top), corner(w - px, nav, edge, padding, top))
+            } else if w > 630.0 {
+                corner(magnitude(px - w * 0.5) + padding + 55.0, 110.0, edge, padding, top)
+            } else { 1.0 }
+            let ridge = 1.0 / (1.0 + 620.0 * wave * wave) + 0.1 / (1.0 + 26.0 * wave * wave)
+            let density = 0.014 + ridge + 0.23 * std.f64.exp(-17.0 * square(rim - 1.17))
+            sum += r * density * title * title * mask
+            radii[start + j + 1] = sum.to_f32()
+        }
+        angles[i + 1] = angles[i] + sum * step
+    }
+    let seed: u32 = 7421
+    let ray: u64 = 0
+    let count = plate.len() / 3
+    for i in 0..count {
+        let target = angles[RAYS] * (i.to_f64() + random(mut seed)) / count.to_f64()
+        while ray + 1 < RAYS && angles[ray + 1] <= target { ray += 1 }
+        let span = angles[ray + 1] - angles[ray]
+        let theta = (ray.to_f64() + (target - angles[ray]) / span) * turn
+        let start = ray * (STEPS + 1)
+        let radial = random(mut seed) * radii[start + STEPS].to_f64()
+        let lo = start
+        let hi = start + STEPS
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if radii[mid].to_f64() <= radial { lo = mid } else { hi = mid }
+        }
+        let fraction = (radial - radii[lo].to_f64()) / (radii[hi].to_f64() - radii[lo].to_f64())
+        let (dy, dx) = std.f64.sin_cos(theta)
+        let r = ((lo - start).to_f64() + fraction) * limit(w, h, half, dx, dy) / STEPS.to_f64()
+        let j = 3 * i
+        plate[j] = (r * dx).to_f32()
+        plate[j + 1] = (r * dy).to_f32()
+        plate[j + 2] = random(mut seed).to_f32()
+        if first { paint(mut colors, j, plate[j].to_f64(), plate[j + 1].to_f64(), plate[j + 2].to_f64()) }
+    }
+}
+
+@export("sand_generate")
+pub fn generate(mut modes: [f32], mut colors: [u8], w: f64, h: f64) {
+    let n = colors.len()
+    let angles = Vec.filled<f64>(RAYS + 1, 0.0)
+    let radii = Vec.filled<f32>(RAYS * (STEPS + 1), 0.0)
+    pattern(mut modes[..n], mut colors, mut angles, mut radii, w, h, 3.0, 5.0, 1.0, true)
+    pattern(mut modes[n..2*n], mut colors, mut angles, mut radii, w, h, 2.0, 7.0, -1.0, false)
+    pattern(mut modes[2*n..3*n], mut colors, mut angles, mut radii, w, h, 4.0, 7.0, 1.0, false)
+    pattern(mut modes[3*n..4*n], mut colors, mut angles, mut radii, w, h, 5.0, 8.0, -1.0, false)
+}

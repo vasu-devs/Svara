@@ -60,6 +60,7 @@ function Session({ dismiss }: { dismiss: () => void }) {
   // authorizes the large download, and Start dictating authorizes the mic.
   useEffect(() => {
     let closed = false;
+    setProgress("");
     async function check() {
       try {
         const local = await openSpeech(label => { if (!closed) setProgress(label); });
@@ -236,7 +237,7 @@ function Session({ dismiss }: { dismiss: () => void }) {
           {phase === "ready" && <>
             {engine !== "unsupported" && <button onClick={start} aria-describedby="trial-privacy" disabled={engine === "checking"}>
               {engine === "ready" ? <><Microphone />Start dictating</>
-                : engine === "checking" ? "Checking WebGPU…"
+                : engine === "checking" ? progress || "Checking WebGPU…"
                 : engine === "error" ? "Retry" : `Load model · ${speech.current?.size} MB`}
             </button>}
             <button onClick={play}>See example</button>

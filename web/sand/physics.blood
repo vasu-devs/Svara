@@ -1,0 +1,220 @@
+namespace sand
+
+priv fn clamp(x: f32) -> f32 {
+    std.num.clamp(x, 0.0, 1.0)
+}
+
+priv fn smooth(x: f32) -> f32 {
+    x * x * (3.0 - 2.0 * x)
+}
+
+priv fn abs(x: f32) -> f32 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn sample(grid: [f32], i: u64, cols: u64, u: f32, v: f32) -> f32 {
+    let top = grid[i] + (grid[i + 1] - grid[i]) * u
+    let bottom = grid[i + cols] + (grid[i + cols + 1] - grid[i + cols]) * u
+    top + (bottom - top) * v
+}
+
+// A two-cell border lets the four mass contributions and the central
+// differences below share one grid. No pairs of grains need comparing.
+priv fn surface(mut density: [f32], mut slope_x: [f32], mut slope_y: [f32],
+    mut reflection: [f32], cols: u64, mass: f32) {
+    for j in 0..density.len() {
+        density[j] = std.f32.sqrt(density[j] * mass)
+    }
+    for j in (cols + 1)..(density.len() - cols - 1) {
+        let x = density[j + 1] - density[j - 1]
+        let y = density[j + cols] - density[j - cols]
+        let scale = 1.0 / std.f32.sqrt(1.0 + x * x + y * y)
+        slope_x[j] = x * scale
+        slope_y[j] = y * scale
+        // Wide softbox, bright rim and shadow behind the ridge.
+        let l = (x * 0.48 + y * 0.88) * scale
+        let key = 1.0 / (1.0 + 16.0 * (l - 0.46) * (l - 0.46))
+        let rim = 1.0 / (1.0 + 75.0 * (l + 0.88) * (l + 0.88))
+        let shade = clamp((density[j - cols - 1] - density[j]) * 0.65)
+        reflection[j] = 0.04 + 0.19 * scale + 0.94 * key + 0.5 * rim + 0.18 * l
+            + 0.12 * clamp(density[j] - 0.85) - 0.2 * shade
+    }
+}
+
+// Grain positions are relative to a moving bed. The first eighth of
+// angularly sorted grains becomes available to form dunes at the sides
+// once the upper half of the plate has scrolled out of sight.
+priv fn place(modes: [f32], mut pos: [f32], mut light: [u8], mut state: [f32],
+    disturbed: [u8], mut density: [f32], frame: [f32], pulses: [f32],
+    cols: u64, cell: f32, w: f32, h: f32) -> u64 {
+    let seconds = frame[4]
+    let travel = frame[5]
+    let spread = frame[6]
+    let width = std.num.min(frame[7], 386.0)
+    let dt = frame[8]
+    let half = std.num.min(w, h) * 0.5
+    let scroll = h * travel
+    let drift = seconds * 0.21
+    let wind = std.f32.cos(seconds * 0.46)
+    let gust = std.num.min(11.0, half * 0.028) * clamp(seconds * 2.0)
+    let bend = 0.014 * half * std.f32.sin(drift)
+    let lift = 0.014 * half * std.f32.sin(drift * 0.79)
+    let n = pos.len()
+    let count = n / 3
+    let edges = if travel > 0.5 {
+        std.num.min(count / 8, (3.0 * h + width * h * 0.054 + 0.5).to_u64())
+    } else { 0 }
+    let visible = if spread == 1.0 { edges } else { count }
+    let phase = 0.86 * travel + drift * 0.57
+    let reveal = smooth(clamp((travel - 0.5) / 0.42))
+    let feather = clamp(travel * 6.0)
+    let scale = half * (1.0 + 0.15 * spread)
+    for j in 0..density.len() { density[j] = 0.0 }
+    for i in 0..visible {
+        let j = i * 3
+        let p = i * 4
+        let seed = modes[j + 2]
+        let px: f32 = 0.0
+        let py: f32 = 0.0
+        let opacity: f32 = 0.0
+        if i < edges {
+            let left = i % 2 == 0
+            let y = (i.to_f32() + seed) / edges.to_f32()
+            let u = if left { y * 5.6 + phase } else { (1.0 - y) * 5.6 + phase * 0.78 }
+            let crest = 0.24 + 0.22 * std.f32.sin(u - 1.9) + 0.086 * std.f32.sin(2.1 * u + 0.6)
+            let slope = 2.0 * seed - 1.0
+            let fan = 0.17 + 0.11 * std.f32.cos(1.7 * u - phase)
+            let beat = pulses[(abs(y * 2.0 - 1.0) * 255.0).to_u64()]
+            let depth = width * (crest + fan * slope * abs(slope) + 0.068 * beat)
+            px = (if left { depth } else { w - depth }) + state[p]
+            py = y * h + 3.5 * std.f32.sin(4.0 * u + 13.0 * seed) + state[p + 1]
+            let fade = smooth(clamp((width * 0.86 - std.num.min(px, w - px)) / (width * 0.32)))
+            opacity = reveal * fade * (0.63 - 0.36 * slope * slope)
+        } else {
+            let x = modes[j] * frame[0] + modes[j + n] * frame[1]
+                + modes[j + 2*n] * frame[2] + modes[j + 3*n] * frame[3]
+            let y = -(modes[j + 1] * frame[0] + modes[j + 1 + n] * frame[1]
+                + modes[j + 1 + 2*n] * frame[2] + modes[j + 1 + 3*n] * frame[3])
+            // A few light grains take short ballistic hops in each gust.
+            let hop_x: f32 = 0.0
+            let hop_y: f32 = 0.0
+            if seed < 0.46 && gust > 0.0 {
+                let cycle = seconds * (0.29 + seed * 0.46) + 77.0 * seed + (y + h / (2.0 * half)) / 3.0
+                let t = (cycle - std.f32.floor(cycle)) * 5.0
+                if t < 1.0 {
+                    let arc = 4.0 * t * (1.0 - t)
+                    let hop = gust * (1.0 - 1.72 * seed) * arc * arc
+                    hop_x = hop * wind * (0.35 + 1.4 * t)
+                    hop_y = hop * (1.6 * t - 1.28)
+                }
+            }
+            px = w * 0.5 + scale * x + bend * std.f32.sin(5.0 * y) + state[p] + hop_x
+            py = h * 0.5 + half * y - scroll + lift * std.f32.sin(5.0 * x) + state[p + 1] + hop_y
+            let fade = smooth(clamp((h - scroll - py) / (h * 0.22)))
+            opacity = (1.0 - smooth(clamp(spread * 1.55 - 0.55 * seed))) * (1.0 + (fade - 1.0) * feather)
+        }
+        pos[j] = px
+        pos[j + 1] = py
+        pos[j + 2] = seed
+        if px < -4.0 || px > w + 4.0 || py < -4.0 || py > h + 4.0 || opacity < 1.0 / 255.0 {
+            light[2 * i + 1] = 0
+            if dt > 0.0 && (frame[9] > 0.0 || disturbed[i] != 0) {
+                state[p] *= 1.0 - 8.0 * dt
+                state[p + 1] *= 1.0 - 8.0 * dt
+                state[p + 2] = 0.0
+                state[p + 3] = 0.0
+            }
+            continue
+        }
+        light[2 * i + 1] = (255.0 * opacity).to_u8()
+        let gx = px / cell + 2.0
+        let gy = py / cell + 2.0
+        let ix = gx.to_u64()
+        let iy = gy.to_u64()
+        let u = gx - ix.to_f32()
+        let v = gy - iy.to_f32()
+        let index = iy * cols + ix
+        density[index] += (1.0 - u) * (1.0 - v)
+        density[index + 1] += u * (1.0 - v)
+        density[index + cols] += (1.0 - u) * v
+        density[index + cols + 1] += u * v
+    }
+    visible
+}
+
+// Restore each grain towards its moving node, push it down the local slope
+// and damp velocity. Sweep the entire pointer segment between paints.
+priv fn integrate(pos: [f32], mut light: [u8], mut state: [f32], mut disturbed: [u8],
+    slope_x: [f32], slope_y: [f32], reflection: [f32], frame: [f32],
+    cols: u64, cell: f32, visible: u64, radius: f32) {
+    let dt = frame[8]
+    let drag = std.f32.exp(-14.0 * dt)
+    let impulse = (1.0 - drag) / 14.0
+    let dx = frame[13]
+    let dy = frame[14]
+    let length2 = std.num.max(1.0, dx * dx + dy * dy)
+    let carry = 0.42 / std.f32.sqrt(length2 + 25.0)
+    for i in 0..visible {
+        if light[2*i + 1] == 0 { continue }
+        let x = pos[3*i]
+        let y = pos[3*i + 1]
+        let seed = pos[3*i + 2]
+        let gx = x / cell + 2.0
+        let gy = y / cell + 2.0
+        let ix = gx.to_u64()
+        let iy = gy.to_u64()
+        let j = iy * cols + ix
+        let u = gx - ix.to_f32()
+        let v = gy - iy.to_f32()
+        let shade = sample(reflection, j, cols, u, v)
+        let facet = seed * 41.0 - std.f32.floor(seed * 41.0)
+        light[2*i] = (255.0 * clamp(0.18 + 0.78 * shade + 0.72 * (facet - 0.5))).to_u8()
+        if dt == 0.0 { continue }
+        let fx: f32 = 0.0
+        let fy: f32 = 0.0
+        if frame[10] > 0.0 {
+            let ex = x - frame[11]
+            let ey = y - frame[12]
+            let along = clamp((ex * dx + ey * dy) / length2)
+            let sx = ex - dx * along
+            let sy = ey - dy * along
+            let q = sx * sx + sy * sy
+            let reach = radius * (0.64 + 0.36 * seed)
+            if q < reach * reach {
+                disturbed[i] = 1
+                let falloff = 1.0 - q / (reach * reach)
+                let force = reach * (72.0 + 87.0 * seed) * falloff * falloff
+                let inv = 1.0 / std.f32.sqrt(q + 1.0)
+                let scatter = (facet - 0.5) * 0.7
+                fx = force * ((sx - scatter * sy) * inv + dx * carry)
+                fy = force * ((sy + scatter * sx) * inv + dy * carry)
+            }
+        }
+        if frame[9] == 0.0 && disturbed[i] == 0 { continue }
+        let p = 4*i
+        fx -= 115.0 * state[p] + 155.0 * sample(slope_x, j, cols, u, v)
+        fy -= 115.0 * state[p + 1] + 155.0 * sample(slope_y, j, cols, u, v)
+        state[p + 2] = state[p + 2] * drag + fx * impulse
+        state[p + 3] = state[p + 3] * drag + fy * impulse
+        state[p] += state[p + 2] * dt
+        state[p + 1] += state[p + 3] * dt
+    }
+}
+
+// Frame layout matches simulation.ts. All slices are non-overlapping, owned
+// by the plate. The step allocates no memory and returns the draw count.
+@export("sand_step")
+pub fn step(modes: [f32], mut pos: [f32], mut light: [u8], mut state: [f32],
+    mut disturbed: [u8], mut density: [f32], mut slope_x: [f32], mut slope_y: [f32],
+    mut reflection: [f32], frame: [f32], pulses: [f32], cols: u32,
+    cell: f32, w: f32, h: f32) -> u32 {
+    let stride = cols.to_u64()
+    let mass = w * h / (disturbed.len().to_f32() * cell * cell)
+    let radius = std.num.clamp(std.num.min(w, h) * 0.0575, 23.0, 48.0)
+    let visible = place(modes, mut pos, mut light, mut state, disturbed, mut density,
+        frame, pulses, stride, cell, w, h)
+    surface(mut density, mut slope_x, mut slope_y, mut reflection, stride, mass)
+    integrate(pos, mut light, mut state, mut disturbed, slope_x, slope_y, reflection,
+        frame, stride, cell, visible, radius)
+    visible.to_u32()
+}

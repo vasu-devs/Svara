@@ -119,8 +119,7 @@ export default function Page() {
           </nav>
           <Imprint />
           <p>
-            Built on <a href="https://github.com/pingdotgg/t3code">T3 Code</a> and{" "}
-            <a href="https://github.com/anomalyco/hex">Hex</a>
+            <a href={`${GITHUB}/blob/main/engine/NOTICE.md`}>Desktop speech credits ↗</a>
           </p>
           <details>
             <summary>Privacy</summary>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { attach } from "./grains";
+import { loadSimulation } from "./simulation";
 import styles from "./sand.module.css";
 
 export function ThemeToggle() {
@@ -66,11 +67,18 @@ export function Plate() {
     const element = canvas.current!;
     const fallback = () => setSoftware(true);
     element.addEventListener("webglcontextlost", fallback);
-    const field = attach(element, software);
-    player.current = field;
+    let disposed = false;
+    let field: ReturnType<typeof attach> | undefined;
+    void loadSimulation().then(({ createSand, engine }) => {
+      if (disposed) return;
+      element.dataset.simulation = engine;
+      field = attach(element, createSand, software);
+      player.current = field;
+      recolor();
+    });
     function recolor() {
       theme?.setAttribute("content", getComputedStyle(root).getPropertyValue("--ground").trim());
-      field.recolor();
+      field?.recolor();
     }
     recolor();
     const observer = new MutationObserver(recolor);
@@ -78,7 +86,8 @@ export function Plate() {
     return () => {
       element.removeEventListener("webglcontextlost", fallback);
       observer.disconnect();
-      field.dispose();
+      disposed = true;
+      field?.dispose();
       if (palette) delete root.dataset.palette;
       if (original) theme?.setAttribute("content", original);
       player.current = null;

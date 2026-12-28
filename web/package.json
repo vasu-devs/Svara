@@ -8,6 +8,7 @@
   "scripts": {
     "predev": "node scripts/speech-assets.mjs",
     "dev": "next dev",
+    "build:sand": "cd sand && blood build --target wasm32-unknown-unknown --emit cdylib --release -o ../public/sand.wasm",
     "prebuild": "node scripts/speech-assets.mjs",
     "build": "next build",
     "start": "next start",

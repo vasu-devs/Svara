@@ -65,6 +65,10 @@ export async function record(model: ParakeetTranscriber, signal: AbortSignal, ev
   try {
     await audio.resume();
     signal.throwIfAborted();
+    // Register capture before opening the mic. On a busy laptop the first
+    // syllable can otherwise pass while the audio thread loads the module.
+    await audio.audioWorklet.addModule(captureURL);
+    signal.throwIfAborted();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, sampleRate: 16000, noiseSuppression: false, autoGainControl: false, echoCancellation: false },
     });
@@ -79,10 +83,10 @@ export async function record(model: ParakeetTranscriber, signal: AbortSignal, ev
       signal.throwIfAborted();
       audio = new AudioContext();
       source = audio.createMediaStreamSource(stream);
+      await audio.audioWorklet.addModule(captureURL);
+      signal.throwIfAborted();
     }
-    await audio.resume();
-    signal.throwIfAborted();
-    await audio.audioWorklet.addModule(captureURL);
+    if (audio.state !== "running") await audio.resume();
     signal.throwIfAborted();
     const track = stream.getAudioTracks()[0];
     if (track.readyState !== "live") throw new Error("capture");

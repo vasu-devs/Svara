@@ -235,6 +235,7 @@ footer details p { max-width: 59ch; overflow-wrap: anywhere; }
 footer > p { float: left; line-height: 44px; }
 .story footer > p { margin-top: 0; }
 .imprint { display: block; width: 100%; margin: 1.65em 0; overflow: visible; pointer-events: none; user-select: none; }
+.imprint text { font-family: var(--font-display), serif; }
 @media (max-width: 760px) {
   .story { width: 83%; }
   .downloads a { grid-template-columns: 1fr auto auto; gap: .33em .75em; }
@@ -316,7 +317,7 @@ html:has(.trial[open]) { overflow: hidden; }
   background: var(--ground);
   box-shadow: 0 0 13px 6px var(--ground);
 }
-.trial-top > span { font-size: 1.12em; letter-spacing: -.05em; }
+.trial-top > span { font: 520 1.4em/1 var(--font-display), serif; letter-spacing: -.047em; }
 .trial-top button { display: flex; align-items: center; gap: .45em; min-height: 44px; }
 .trial-top button span { font-size: 1.4em; }
 .trial-body {

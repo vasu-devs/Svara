@@ -51,6 +51,35 @@ def static_site(route, root):
     route.fulfill(path=file)
 
 
+def watch_sand(page):
+    # Count actual paints on both drawing paths, not animation callbacks.
+    page.add_init_script("""
+        window.sandPaints = 0;
+        for (const [proto, name] of [
+          [WebGL2RenderingContext.prototype, "drawArrays"],
+          [CanvasRenderingContext2D.prototype, "putImageData"],
+        ]) {
+          const draw = proto[name];
+          proto[name] = function (...args) {
+            if (this.canvas.dataset.motion) sandPaints++;
+            return draw.apply(this, args);
+          };
+        }
+    """)
+
+
+def delay_frames(page):
+    # Reproduce two late paints during setup, before opening the microphone.
+    # Previously these stopped all future animation until the dialog closed.
+    page.evaluate("""async () => {
+        for (let i = 0; i < 2; i++) {
+          const end = performance.now() + 125;
+          while (performance.now() < end) {}
+          await new Promise(resolve => setTimeout(resolve, 200));
+        }
+    }""")
+
+
 def check(context, site, clip, expected, static):
     if static:
         context.route("https://svara.test/**", lambda route: static_site(route, static.resolve()))
@@ -77,9 +106,12 @@ def check(context, site, clip, expected, static):
           return stream;
         };
     """)
+    watch_sand(page)
     page.goto(site, wait_until="networkidle")
+    page.wait_for_selector('canvas[data-simulation="blood"][data-motion]')
+    page.wait_for_function("sandPaints > 1")
     button("Try in browser").click()
-    page.get_by_role("button", name="Checking WebGPU").wait_for(state="hidden")
+    page.get_by_role("button", name=re.compile(r"^(Load model|Start dictating|Retry)")).wait_for()
     expect(page.locator("#trial-privacy")).to_contain_text("WebGPU keeps your audio on this device")
     load = page.get_by_role("button", name="Load model")
     if load.is_visible():
@@ -93,6 +125,7 @@ def check(context, site, clip, expected, static):
     # connectivity. Fail even an unsuccessful attempt to transmit the recording.
     context.set_offline(True)
     checkpoint = len(requests)
+    delay_frames(page)
     button("Start dictating").click()
     button("Stop").wait_for()
     expect(page.get_by_role("timer")).to_have_count(0)
@@ -101,10 +134,12 @@ def check(context, site, clip, expected, static):
     field = page.locator("[data-dictation]")
     assert float(field.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")) <= 19
     expect(field.locator("[data-tentative]").first).to_have_css("opacity", "0.5")
+    paints = page.evaluate("sandPaints")
     with wave.open(str(clip)) as source:
         duration = source.getnframes() / source.getframerate()
     page.wait_for_function("ms => performance.now() - micStart >= ms", arg=duration * 1000 + 400)
     during = field.inner_text()
+    page.wait_for_function("n => sandPaints > n + 1", arg=paints, timeout=3000)
     button("Stop").click()
     stopped = time.monotonic()
     button("Copy text").wait_for()

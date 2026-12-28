@@ -58,7 +58,7 @@
 }
 /* Leave soft, label-sized clearings even while a gesture crosses a control. */
 .cover nav > *, .controls > * { position: relative; isolation: isolate; }
-.cover nav a:first-child { margin-right: auto; font-size: 1.12em; letter-spacing: -.05em; }
+.cover nav a:first-child { margin-right: auto; font: 520 1.4em/1 var(--font-display), serif; letter-spacing: -.047em; }
 .cover nav a:nth-child(2) { gap: .5em; }
 .cover nav .theme { width: 44px; justify-content: center; margin: 0 -11px 0 -12px; }
 :global(:root:is([data-palette="cobalt"], [data-palette="paper"], [data-palette="ember"], [data-palette="citron"])) .theme { display: none; }
@@ -74,15 +74,15 @@
   pointer-events: none;
 }
 .title h1 {
-  font: 500 min(11.7vw, 18.4svh, 214px)/.93 var(--font-sans), sans-serif;
-  letter-spacing: -.059em;
-  padding-right: .055em;
+  font: 465 min(13vw, 19.65svh, 228px)/.93 var(--font-display), serif;
+  letter-spacing: -.044em;
+  padding-top: .09em;
+  margin-bottom: -.09em;
 }
 .title > p {
-  margin-top: .68em;
-  font-size: clamp(16px, min(1.8vw, 3.5svh), 29px);
-  line-height: 1.24;
-  letter-spacing: -.025em;
+  margin-top: .55em;
+  font: 410 clamp(17px, min(2.25vw, 3.9svh), 32px)/1.24 var(--font-display), serif;
+  letter-spacing: -.013em;
   color: inherit;
 }
 /* The hero already leads to the platform list on unsupported devices. */
@@ -118,8 +118,8 @@
   justify-content: center;
 }
 @media (aspect-ratio < 1.15) {
-  .title h1 { font-size: min(22vw, 17svh); }
-  .title > p { font-size: clamp(16px, 4.4vw, 24px); }
+  .title h1 { font-size: min(24vw, 18svh); }
+  .title > p { font-size: clamp(17px, 5vw, 26px); }
 }
 @media (max-width: 630px) {
   .cover nav { column-gap: 16px; font-size: 14px; }
