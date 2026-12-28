@@ -1,11 +1,25 @@
-# What this engine is made of
+# Desktop speech engine credits
 
 Svara is an independent project. It is **not affiliated with, endorsed by, or
 maintained by T3 Tools, Inc.**, NVIDIA, Cohere or the authors below.
 
+## How the code got here
+
+Svara predates the live engine. Its author added live previews and spoken
+corrections to T3 Code’s speech pipeline in a development fork. The desktop
+preview packages [selected files](vendor.mjs) from [that revision](vendor/t3code/COMMIT).
+The [desktop app](../mywhisper/asr/live.py) sends microphone samples to a
+[local process](src/main.ts) and receives provisional and final text through a
+pipe. It works without installing T3 Code or connecting to a T3 service.
+
+The [browser trial](../web/README.md) runs a separate WebGPU recognizer.
+The [stable Windows edition](../WINDOWS.md) uses faster-whisper.
+
+## Code and models
+
 | Part | From | Licence |
 |---|---|---|
-| `vendor/t3code/` | the speech code of [T3 Code](https://github.com/pingdotgg/t3code), Copyright (c) 2026 T3 Tools Inc., copied unchanged from the commit in `vendor/t3code/COMMIT`. That commit is on a development branch by Svara's author: the live preview and spoken repairs in it are his, the pipeline they sit in is T3 Tools'. | MIT, `vendor/t3code/LICENSE` |
+| `vendor/t3code/` | the speech code of [T3 Code](https://github.com/pingdotgg/t3code), Copyright (c) 2026 T3 Tools Inc., copied unchanged from the commit in `vendor/t3code/COMMIT`. | MIT, `vendor/t3code/LICENSE` |
 | cleanup rules (`speech/cleanup/`, T3 Code's TypeScript version of Hex's) and the cleanup model | [Hex](https://github.com/anomalyco/hex), Copyright (c) 2026 Christopher Langton; cleanup tagger 3 is fine-tuned from ModernBERT-base | code MIT, `vendor/hex/LICENSE`; weights Apache-2.0 |
 | `src/`, `build.mjs`, `vendor.mjs` | Svara | AGPL-3.0-or-later |
 

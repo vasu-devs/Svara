@@ -26,14 +26,14 @@ The sections below describe the desktop app.
 
 ## What leaves your computer
 
-Svara opens only these network connections, and each one is optional:
+The [desktop preview](desktop/README.md) and [stable Windows edition](WINDOWS.md) use different models. These are the default download sources and optional integrations.
 
 | Connection | When | What is sent | Turn it off |
 |---|---|---|---|
 | **huggingface.co** | first run only, and when you switch models | a model download request. No audio, no text. | pre-download the model, or run offline after the first launch |
-| **github.com** | first run on Linux only | a download request for the live engine's cleanup model. No audio, no text. | stay offline after the first launch |
-| **registry.npmjs.org, pypi.org** | first `./run.sh` on Linux only | download requests for the engine's and Svara's own libraries. No audio, no text. | the packaged Windows build needs neither |
-| **api.github.com** | every 24 h, packaged builds only | a version check. No audio, no text, no identifier. | `update.check: false` |
+| **github.com** | desktop preview setup, when the cleanup model is missing | a download request for the live engine's cleanup model. No audio, no text. | stay offline after the first launch |
+| **registry.npmjs.org, pypi.org** | first `./run.sh` on Linux only | download requests for the engine's and Svara's own libraries. No audio, no text. | the desktop packages include dependencies |
+| **api.github.com** | every 24 h in the stable Windows edition | a version check. No audio, no text, no identifier. | `update.check: false` |
 | **localhost:11434 / :1234** | only if you enabled LLM cleanup | your transcript, to **your own** Ollama / LM Studio, on **your own** machine | `cleanup.level` below `high` and `cleanup.llm.enabled: false` |
 
 The last one is not "the internet" — it is a loopback socket to a server you
@@ -47,9 +47,14 @@ disabled by default — **absent**.
 
 ## What Svara writes to your disk
 
-On Windows all of it is under `%LOCALAPPDATA%\Svara`; on Linux it is in the
-Svara folder itself, plus `~/.local/share/svara` for the live engine's models.
-All of it is yours to delete.
+The desktop preview uses `%LOCALAPPDATA%\Svara Live` on Windows and
+`~/Library/Application Support/Svara Live` on macOS. The Linux packages
+use `~/.local/share/svara` and `~/.config/svara` by default, respecting XDG
+overrides. The stable Windows edition uses `%LOCALAPPDATA%\Svara`.
+
+Global dictation keeps a short microphone buffer and defaults to 24 hours
+of history. The Linux recording window opens the microphone only while
+recording. The following files depend on the edition and settings.
 
 | File | Contains | Controlled by |
 |---|---|---|
@@ -66,9 +71,8 @@ Audio is otherwise never written to disk. It lives in RAM, and outside a
 recording only ~1 second of it exists at a time (the pre-roll ring buffer that
 stops your first word being clipped).
 
-On Linux the live engine is a second process on your machine (`engine/`, run by
-Node.js). Svara passes it audio and gets text back over a pipe, not a socket.
-Neither is written to a log.
+On all three platforms the [live engine](engine/NOTICE.md) runs locally in a
+separate Node.js process. Svara passes it audio and receives text through a pipe.
 
 ### The log file
 
@@ -155,12 +159,14 @@ does this with a public sample. Neither mode makes a compliance certification cl
 
 ---
 
-## Deleting everything
+## Clearing local data
 
-Close Svara from the tray, then delete `%LOCALAPPDATA%\Svara`. That is all of
-it: settings, history, notes, dictionary, logs, and the app itself. The model
-cache lives in the standard HuggingFace location (`~/.cache/huggingface`) and
-can be deleted separately.
+Close the browser dialog to discard its transcript. Clearing site data for
+the Svara website also removes its cached model. If you used **Copy text**,
+your system clipboard may still contain the result.
 
-Tray ▸ History… ▸ Clear history wipes just the transcripts, and
-`history.retention_hours: 24` makes that automatic.
+On desktop, clear transcripts from **History** where available. To remove all
+local data, quit Svara and remove the folders for your edition listed
+[above](#what-svara-writes-to-your-disk). This also removes your settings
+and personal dictionary. The stable edition can cache models separately in
+`~/.cache/huggingface`, which other applications may also use.
