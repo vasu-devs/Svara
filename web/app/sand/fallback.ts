@@ -1,21 +1,12 @@
 // Compatibility path for browsers that block Wasm or lack SIMD support.
 // The main WebGL and Canvas 2D paths use the same Blood kernel.
 import { phraseMs, pressure, travelMs } from "../../components/voice";
-
+import { modes, sample } from "./resonance";
 import type { Frame } from "./simulation";
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const mix = (a: number, b: number, f: number) => a + (b - a) * f;
-
-// The original plate's (3,5) mode first. Grains collect where the two
-// standing waves cancel each other. All distances use half the short side.
-const modes = [
-  [3, 5, 1],
-  [2, 7, -1],
-  [4, 7, 1],
-  [5, 8, -1],
-];
 
 // Paint the initial plate once. Pigment belongs to the grain, so a stroke
 // or a change of mode carries colour with it. Both renderers use these bytes.
@@ -114,18 +105,13 @@ function pattern(w: number, h: number, n: number, mode: number) {
   return out;
 }
 
-function sample(grid: Float32Array, i: number, stride: number, u: number, v: number) {
-  const top = mix(grid[i], grid[i + 1], u);
-  const bottom = mix(grid[i + stride], grid[i + stride + 1], u);
-  return mix(top, bottom, v);
-}
-
 // The modes describe the moving bed. Each grain has a displacement and velocity
 // relative to it, so a stroke can push grains into a pile while the bed moves.
 export function fallbackSand(w: number, h: number, n: number) {
   const plates = modes.map((_, index) => pattern(w, h, n, index));
-  const [a, b, c, d] = plates;
-  const count = a.length / 3;
+  const [first, b, c, d] = plates;
+  const page = new Float32Array(first.length);
+  const count = first.length / 3;
   const half = Math.min(w, h) / 2;
   const radius = Math.min(48, Math.max(23, half * 0.115));
   const positions = new Float32Array(3 * count);
@@ -164,7 +150,8 @@ export function fallbackSand(w: number, h: number, n: number) {
     }
   }
 
-  function step({ blend, seconds, travel, spread, gutter, replayMs, dt, stroke, moving }: Frame) {
+  function step({ usePage, blend, seconds, travel, spread, gutter, replayMs, dt, stroke, moving }: Frame) {
+    const a = usePage ? page : first;
     const scroll = h * travel;
     const drift = seconds * 0.21;
     const wind = Math.cos(seconds * 0.46);
@@ -313,7 +300,7 @@ export function fallbackSand(w: number, h: number, n: number) {
   }
 
   return {
-    colors: pigments(a), positions, lighting, step,
+    modes: plates, page, colors: pigments(first), positions, lighting, step,
     reset: () => state.fill(0),
     sleep: () => disturbed.fill(0),
   };

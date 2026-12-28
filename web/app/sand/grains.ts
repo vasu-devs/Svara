@@ -10,10 +10,11 @@ import {
   Vector2,
   WebGLRenderer,
 } from "three";
+import { ambientSpeed, patternCycle } from "./resonance";
+import { pageFlow } from "./flow";
 import { screen4 } from "./dither";
 import type { SandFactory, Stroke } from "./simulation";
 
-const patternCount = 4;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 
 const vertexShader = `
@@ -58,6 +59,8 @@ void main() {
 
 export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, software = false) {
   const story = document.querySelector<HTMLElement>(".story")!;
+  const first = new Float32Array([1, 0, 0, 0]);
+  let flow: ReturnType<typeof pageFlow>;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const gl = software ? null : canvas.getContext("webgl2", { alpha: true, antialias: false, powerPreference: "low-power" });
   const renderer = gl && new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: false });
@@ -76,7 +79,8 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
     schedule();
   }
 
-  const blend = new Float32Array([1, 0, 0, 0]);
+  const patterns = patternCycle();
+  const { blend } = patterns;
   const uniforms = {
     size: { value: new Vector2() },
     multicolor: { value: false },
@@ -99,41 +103,16 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
   points.frustumCulled = false;
   scene.add(points);
 
-  let w = 0, h = 0, gutter = 0, spread = 0;
-  let mode = 0, frame = 0, resizing = 0;
+  let w = 0, h = 0;
+  let frame = 0, resizing = 0;
   let clock = 0, startedAt = -Infinity, movedAt = -Infinity;
   let sand: ReturnType<typeof createSand>;
   let stroke: Stroke | null = null;
   let settleUntil = 0;
+  let touchRelease = false;
   let playing = true;
-  let manual = false;
   let stepWhilePaused = false;
-  let next = 1;
-  let elapsed = 0;
   let previous = 0, lastTravel = -1;
-  const start = blend.slice();
-
-  function transition(index: number, byHand: boolean) {
-    // Restart from the displayed mix, including after a second click mid-morph.
-    start.set(blend);
-    elapsed = 0;
-    next = index;
-    manual = byHand;
-    stepWhilePaused = byHand && !playing;
-  }
-
-  function advance(delta: number) {
-    elapsed += delta;
-    // Give each full pattern a little time in focus before the next morph.
-    const time = manual ? clamp(elapsed / 3200) : clamp((elapsed - 8500) / 24000);
-    const f = time * time * (3 - 2 * time);
-    for (let i = 0; i < patternCount; i++) blend[i] = start[i] * (1 - f);
-    blend[next] += f;
-    if (time === 1) {
-      mode = next;
-      transition((mode + 1) % patternCount, false);
-    }
-  }
 
   // Reuse one image and blit once per frame. Thousands of individual fillRect
   // calls and fill style changes make the software path slow during a swipe.
@@ -182,7 +161,14 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
 
   let dictating = !!document.querySelector("dialog[open]");
   let easeUntil = 0;
+  // During a hold, tick the pattern timer without repainting the entire bed.
+  // Input, layout and theme changes can still request a paint.
+  let needsPaint = true;
   function schedule() {
+    needsPaint = true;
+    tick();
+  }
+  function tick() {
     if (!frame && !document.hidden && !gl?.isContextLost()) frame = requestAnimationFrame(draw);
   }
 
@@ -195,34 +181,46 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
     if (dictating && previous && now - previous > (now < easeUntil ? 145 : 95)) {
       easeUntil = now + 1500;
     }
-    const interval = dictating ? (now < easeUntil ? 80 : 48) : 31;
+    const interval = dictating ? (now < easeUntil ? 80 : 48) : window.scrollY >= h ? 48 : 31;
     const still = reduced.matches;
-    const travel = Math.max(0, window.scrollY / h);
-    // Finish fading the opening just before the first line reaches the top.
-    const t = clamp(travel / 0.92);
-    spread = t * t * (3 - 2 * t);
+    // The same trial can open from the cover or the microphone below it.
+    // Restore the opening behind the dialog without changing scroll position.
+    const travel = dictating ? 0 : Math.max(0, window.scrollY / h);
     const cycle = !still && playing;
-    const moving = cycle || (!still && stepWhilePaused);
+    const advancing = cycle || (!still && stepWhilePaused);
     const settling = !still && now < settleUntil;
     // Keep the banks moving while reading. Cap idle drawing at about 30 fps,
     // but never throttle a scroll, stroke, or a requested pattern change.
-    if (cycle && !manual && !settling && now - previous < interval && travel === lastTravel) return schedule();
+    if (cycle && !patterns.manual && !settling && now - previous < interval && travel === lastTravel) return tick();
     lastTravel = travel;
     const delta = Math.min(90, Math.max(0, now - previous));
     previous = now;
-    if (cycle) clock += delta / 1000;
-    if (moving) advance(delta);
+    if (advancing) {
+      patterns.advance(delta);
+      if (!patterns.manual) stepWhilePaused = false;
+    }
+    const holding = patterns.holding && travel === 0 && !dictating;
+    if (holding && !needsPaint) return tick();
+    needsPaint = false;
+    const moving = advancing && !holding;
+    if (cycle && !holding) clock += delta * ambientSpeed / 1000;
     const replayMs = cycle ? now - startedAt : Infinity;
     // Bound the integrator step after a slow frame or a tab switch.
     const dt = moving || settling ? Math.min(0.04, delta / 1000) : 0;
-    const count = sand.step({ blend, seconds: clock, travel, spread, gutter, replayMs, dt, stroke, moving });
+    const repaintInk = flow.place(travel * h, blend, stroke, still, clock);
+    if (repaintInk && renderer) points.geometry.getAttribute("pigment").needsUpdate = true;
+    const count = sand.step({
+      blend: first, usePage: true, seconds: clock, travel: 0, spread: 0,
+      gutter: 0, replayMs, dt, stroke, moving,
+    });
+    flow.finish();
     if (stroke) {
       stroke.x += stroke.dx;
       stroke.y += stroke.dy;
       stroke.dx = stroke.dy = 0;
+      if (touchRelease) leave();
     }
     if (renderer) {
-      // Below the cover, upload and draw only the grains in the margins.
       points.geometry.setDrawRange(0, count);
       for (const name of ["position", "lighting"]) {
         const attribute = points.geometry.getAttribute(name) as BufferAttribute;
@@ -232,27 +230,27 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
       }
       renderer.render(scene, camera);
     } else drawFlat(count);
-    if (moving || settling) schedule();
-    // Keep the displaced grains awake across a long, stationary hover. They
-    // need to finish settling when the pointer eventually leaves.
-    else if (!stroke) sand.sleep();
+    if (moving || settling || flow.turning) schedule();
+    else {
+      // A stationary hover must stay awake until the pointer leaves.
+      if (!stroke) sand.sleep();
+      if (cycle) tick();
+    }
   }
 
   function settle() {
-    blend.fill(0);
-    blend[mode] = 1;
+    patterns.change(0, true);
+    stepWhilePaused = false;
     clock = 0;
     startedAt = -Infinity;
     sand?.reset();
-    transition((mode + 1) % patternCount, false);
     cancel();
     settleUntil = 0;
   }
 
   function change(step: number) {
-    mode = (mode + step + patternCount) % patternCount;
-    if (reduced.matches) return settle();
-    transition(mode, true);
+    patterns.change(step, reduced.matches);
+    stepWhilePaused = !playing && !reduced.matches;
     schedule();
   }
 
@@ -268,8 +266,10 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
     if (!width || !height) return;
-    gutter = Math.max(12, story.getBoundingClientRect().left - 6);
-    if (w === width && h === height) return schedule();
+    if (w === width && h === height) {
+      flow.measure();
+      return schedule();
+    }
     w = width;
     h = height;
     const cell = w < 600 ? 1.25 : 2;
@@ -290,6 +290,7 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
     uniforms.diameter.value = ratio * Math.min(renderer ? 3.1 : 5, 1.1 * Math.sqrt((w * h) / n));
     sand = createSand(w, h, n);
     colors = sand.colors;
+    flow = pageFlow(story, sand, w, h);
     points.geometry.dispose();
     points.geometry = new BufferGeometry();
     if (renderer) {
@@ -302,10 +303,12 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
 
   let tap: PointerEvent | undefined;
   function control(e: PointerEvent) {
-    return e.target instanceof Element && e.target.closest("a,button,input,textarea,pre,code,.trial-body");
+    return e.target instanceof Element && !e.target.closest(".instrument") &&
+      e.target.closest("a,button,input,textarea,pre,code,summary,.trial-body");
   }
   function leave() {
     if (stroke) settleUntil = performance.now() + 1250;
+    touchRelease = false;
     stroke = null;
     schedule();
   }
@@ -314,11 +317,12 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
     const x = e.clientX, y = e.clientY;
     if (tap && Math.hypot(x - tap.clientX, y - tap.clientY) > 7) tap = undefined;
     if (reduced.matches) return;
-    if (control(e) || (spread === 1 && Math.min(x, w - x) > gutter + 48)) {
+    if (control(e)) {
       if (stroke) leave();
       return;
     }
     if (stroke && x === stroke.x + stroke.dx && y === stroke.y + stroke.dy) return;
+    touchRelease = false;
     const now = performance.now();
     if (!stroke || now - movedAt > 190) stroke = { x, y, dx: 0, dy: 0 };
     stroke.dx = x - stroke.x;
@@ -341,7 +345,14 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
     )
       change(1);
     tap = undefined;
-    if (e.pointerType !== "mouse" || control(e)) leave();
+    if (control(e)) leave();
+    // A quick tap can begin and end between paints. Give the last segment
+    // one simulation step before lifting the finger.
+    else if (e.pointerType !== "mouse" && stroke) {
+      touchRelease = true;
+      settleUntil = performance.now() + 1050;
+      schedule();
+    }
   }
   function cancel() {
     tap = undefined;
@@ -352,17 +363,23 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
     startedAt = (event as CustomEvent<number>).detail;
     schedule();
   }
-  const observe = new ResizeObserver(() => {
+  function repaint() {
     clearTimeout(resizing);
     resizing = window.setTimeout(resize, 100);
-  });
+  }
+  const observe = new ResizeObserver(repaint);
   const events = new AbortController();
   const options = { signal: events.signal, passive: true };
   window.addEventListener("pointerdown", down, options);
   window.addEventListener("pointermove", move, options);
   window.addEventListener("pointerup", up, options);
   window.addEventListener("pointercancel", cancel, options);
-  window.addEventListener("scroll", cancel, options);
+  window.addEventListener("scroll", () => {
+    // Scroll moves the targets under the pointer. Keep its position in
+    // viewport coordinates, but never count a vertical swipe as a tap.
+    tap = undefined;
+    schedule();
+  }, options);
   window.addEventListener("blur", cancel, options);
   window.addEventListener("svara:play", replay, options);
   window.addEventListener("svara:trial", () => {
@@ -375,12 +392,20 @@ export function attach(canvas: HTMLCanvasElement, createSand: SandFactory, softw
   document.addEventListener("visibilitychange", cancel, options);
   resize();
   observe.observe(canvas);
+  observe.observe(story);
+  observe.observe(story.querySelector(".instrument")!);
+  document.fonts.ready.then(() => {
+    if (events.signal.aborted || !flow) return;
+    flow.refreshFont();
+    schedule();
+  });
   return {
     change,
     recolor,
     toggleMotion,
     dispose() {
       events.abort();
+      delete story.dataset.sand;
       clearTimeout(resizing);
       cancelAnimationFrame(frame);
       observe.disconnect();

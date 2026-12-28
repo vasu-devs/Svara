@@ -125,61 +125,48 @@ a:hover, .copy:hover { color: var(--accent); }
   user-select: text;
   position: relative;
   isolation: isolate;
-  width: min(740px, 75%);
+  width: min(87%, 1290px);
   margin: 0 auto;
-  padding-bottom: clamp(48px, 9svh, 116px);
+  padding: clamp(60px, 11svh, 130px) 0 clamp(48px, 9svh, 116px);
+  display: grid;
+  grid-template-columns: 48% 47%;
+  align-items: center;
+  justify-content: space-between;
+  row-gap: clamp(64px, 10svh, 120px);
   font-size: clamp(17px, 1.4vw, 20px);
   letter-spacing: -.021em;
 }
-section { padding-top: clamp(68px, 12svh, 142px); }
-h2 { font-family: var(--font-display), serif; font-weight: 455; font-size: clamp(52px, 6.5vw, 96px); line-height: 1.04; letter-spacing: -.032em; }
+.story section { min-width: 0; scroll-margin-top: clamp(60px, 11svh, 130px); }
+#example > button {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  touch-action: manipulation;
+}
+.instrument { touch-action: pan-y pinch-zoom; display: block; width: 100%; height: clamp(386px, min(70svh, 51vw), 670px); }
+.start {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  padding: .95em 1.35em;
+  background: var(--ink);
+  color: var(--ground);
+  border-radius: 99px;
+  font-size: clamp(15px, 1.2vw, 19px);
+  letter-spacing: -.025em;
+  font-weight: 550;
+  line-height: 1;
+}
+#example > button:is(:hover, :focus-visible) .start { background: var(--accent); }
+#download { padding-right: min(2vw, 28px); }
+h2 { font: 455 clamp(62px, 7.3vw, 117px)/1.04 var(--font-display), serif; letter-spacing: -.044em; }
 strong { font-weight: 550; color: var(--ink); }
 p { color: var(--muted); text-wrap: pretty; }
-.story p { margin-top: 1em; }
-
-.demo { display: block; width: 100%; letter-spacing: inherit; }
-.label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: clamp(15px, 1.12vw, 18px);
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--muted);
-  letter-spacing: -.01em;
-}
-.replay { display: inline-flex; color: var(--accent); align-items: center; gap: .42em; min-height: 44px; }
-.voice-wave {
-  display: block;
-  width: 100%;
-  height: clamp(58px, 9svh, 94px);
-  margin: -.25em 0 .6em;
-  pointer-events: none;
-}
-.demo:hover .replay { color: var(--ink); }
-.said, .typed {
-  display: block;
-  font-size: clamp(29px, 4vw, 54px);
-  line-height: 1.13;
-  letter-spacing: -.044em;
-  font-weight: 450;
-}
-.said {
-  margin: .46em 0 .66em;
-  font-family: var(--font-display), serif;
-  font-weight: 410;
-  letter-spacing: -.028em;
-  text-wrap: balance;
-}
-.corrected { color: color-mix(in srgb, var(--ink) 72%, var(--ground)); text-decoration: line-through var(--accent) .045em; }
-.typed { max-width: 12em; text-wrap: pretty; margin-top: .16em; min-height: 2.26em; }
-.typed i { color: var(--accent); font-style: normal; }
-.typed b { display: inline-block; height: .92em; width: .052em; vertical-align: -.09em; background: var(--accent); }
-.typed[data-complete] b { visibility: hidden; }
-.downloads { margin: 2em 0 1.2em; border-block-end: 1px solid var(--line); }
+.story p { margin-top: .7em; }
+.downloads { margin: 1.6em 0 1.05em; border-block-end: 1px solid var(--line); }
 .downloads a {
   display: grid;
-  grid-template-columns: 36% 1fr auto auto;
+  grid-template-columns: 40% 1fr auto auto;
   align-items: center;
   gap: .8em;
   padding: 1.26em 0;
@@ -212,7 +199,7 @@ code { font-size: .92em; }
 .code { gap: .8em; }
 .copy { font-size: .75em; min-height: 44px; min-width: 44px; }
 footer {
-  margin-top: clamp(46px, 10svh, 110px);
+  grid-column: 1 / -1;
   padding-top: .75em;
   border-top: 1px solid var(--line);
 }
@@ -234,22 +221,32 @@ footer summary:hover { color: var(--accent); }
 footer details p { max-width: 59ch; overflow-wrap: anywhere; }
 footer > p { float: left; line-height: 44px; }
 .story footer > p { margin-top: 0; }
-.imprint { display: block; width: 100%; margin: 1.65em 0; overflow: visible; pointer-events: none; user-select: none; }
+.imprint { display: block; width: min(64%, 810px); margin: clamp(36px, 5vw, 72px) auto; overflow: visible; pointer-events: none; user-select: none; }
+.story[data-sand] .imprint { opacity: 0; pointer-events: auto; cursor: grab; touch-action: pan-y pinch-zoom; }
+.story[data-sand] .imprint:active { cursor: grabbing; }
 .imprint text { font-family: var(--font-display), serif; }
+@media (max-width: 920px) {
+  .story {
+    width: min(83%, 580px);
+    grid-template-columns: 100%;
+    padding-top: 24px;
+  }
+  .imprint { width: 91%; }
+  .story #example { scroll-margin-top: 24px; }
+  .story #download { scroll-margin-top: min(48px, 6svh); }
+  .instrument { height: min(55svh, 94vw, 505px); }
+  #download { padding-right: 0; }
+  h2 { font-size: clamp(55px, 13vw, 85px); }
+}
 @media (max-width: 760px) {
-  .story { width: 83%; }
   .downloads a { grid-template-columns: 1fr auto auto; gap: .33em .75em; }
   .downloads span { grid-column: 1; font-size: .9em; }
   .downloads small, .downloads svg { grid-row: 1 / span 2; grid-column: 2; }
   .downloads svg { grid-column: 3; }
 }
-@media (max-width: 550px) {
-  .story { width: 81%; }
-  .said, .typed { font-size: clamp(24px, 7.5vw, 36px); }
-}
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
-  a, button, strong, .replay, .said span { transition: color 160ms; }
+  a, button, strong { transition: color 160ms; }
   .downloads svg { transition: transform 180ms ease-out; }
 }
 @media (max-width: 382px) {
@@ -265,7 +262,7 @@ footer > p { float: left; line-height: 44px; }
   column-gap: 1.3em;
   row-gap: 0;
   margin-top: -.6em;
-  font-size: clamp(15px, 1.2vw, 18px);
+  font-size: clamp(14px, 1.1vw, 17px);
 }
 .linux-installers span { color: var(--muted); }
 .linux-installers a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -276,7 +273,9 @@ footer > p { float: left; line-height: 44px; }
 /* The trial occupies the same clearing as the headline. Let the original
    plate, palette, theme and pointer response continue through the dialog. */
 html:has(.trial[open]) { overflow: hidden; }
-#intro:has(.trial[open]) :is(nav, h1, h1 + p, a, button:not(.trial button)) { visibility: hidden; }
+main:has(.trial[open]) :is(#intro nav, #intro h1, #intro h1 + p, #intro a, #intro button:not(.trial button), .story) {
+  visibility: hidden;
+}
 .trial {
   position: fixed;
   inset: 0;
@@ -296,7 +295,7 @@ html:has(.trial[open]) { overflow: hidden; }
   touch-action: auto;
   cursor: auto;
 }
-.trial[open] { display: flex; flex-direction: column; }
+.trial[open] { visibility: visible; display: flex; flex-direction: column; }
 .trial::backdrop { background: transparent; }
 .trial-top {
   display: flex;

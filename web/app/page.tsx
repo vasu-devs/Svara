@@ -1,8 +1,8 @@
 import release from "@/trial/release.json";
 import { CopyButton } from "@/components/CopyButton";
 import { Download } from "@/components/Download";
+import { StudioMic } from "@/components/StudioMic";
 import { Trial } from "@/components/Trial";
-import { Demo } from "@/components/Demo";
 import { Imprint } from "./sand/Imprint";
 import { Plate, ThemeToggle } from "./sand/Plate";
 import styles from "./sand/sand.module.css";
@@ -46,8 +46,17 @@ export default function Page() {
       </header>
 
       <div className="story">
-        <section id="example" aria-label="Example dictation">
-          <Demo />
+        <section id="example" aria-label="Try voice typing">
+          <Trial>
+            <StudioMic />
+            <span className="start">
+              Try it yourself
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            </span>
+          </Trial>
         </section>
 
         <section id="download">

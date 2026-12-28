@@ -1,19 +1,12 @@
-export const SAID = "Send the report to Alice, sorry, to Bob before lunch.";
-export const FINAL = "Send the report to Bob before lunch.";
+import { cleanSpeech } from "../lib/speech";
 
-// What the Linux engine really wrote for this sentence, and when: milliseconds
-// into the recording, the settled words, then the words that can still change.
+// On-demand illustration for browsers without WebGPU. Run the real text
+// cleanup on the sample. No model, recording or microphone is involved.
+export const SAID = "Let’s meet on Friday, sorry, on Saturday.";
 export const UPDATES: [number, string, string][] = [
-  [1291, "", "Send the report"],
-  [1688, "", "Send the report to the"],
-  [1890, "", "Send the report to Alice"],
-  [2089, "Send ", "the report to Alice"],
-  [2492, "Send the report ", "to Alice"],
-  [2906, "Send the report to ", "Alice, sorry or"],
-  [3110, "Send the report to Alice ", "sorry or to Bob"],
-  [3308, "Send the report to ", "Bob"],
-  [3710, "Send the report to ", "Bob before"],
-  [3906, "Send the report to ", "Bob before lunch"],
-  [4309, "Send the report to Bob ", "before lunch"],
-  [4907, FINAL, ""],
+  [0, "", "Let’s meet"],
+  [450, "Let’s meet ", "on Friday"],
+  [1050, "Let’s meet ", "on Friday, sorry,"],
+  [1600, "Let’s meet ", "on Friday, sorry, on Saturday."],
+  [2350, cleanSpeech(SAID), ""],
 ];

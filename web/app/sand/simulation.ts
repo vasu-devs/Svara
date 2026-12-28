@@ -4,6 +4,7 @@ import { phraseMs, pressure, travelMs } from "../../components/voice";
 export type Stroke = { x: number; y: number; dx: number; dy: number };
 export type Frame = {
   blend: Float32Array;
+  usePage?: boolean;
   seconds: number;
   travel: number;
   spread: number;
@@ -23,6 +24,8 @@ type Kernel = {
 };
 
 export type SandFactory = (width: number, height: number, count: number) => {
+  modes: Float32Array[];
+  page: Float32Array;
   colors: Uint8Array;
   positions: Float32Array;
   lighting: Uint8Array;
@@ -67,7 +70,11 @@ export function bloodSand(module: WebAssembly.Module): SandFactory {
       if (!address) throw new Error("Could not allocate the sand plate");
       return [address, size] as const;
     }
-    const modes = buffer(12 * count);
+    // Reserve a fifth pose before the four generated modes. During scroll
+    // the kernel reads the window [page, A, B, C] with weights [1,0,0,0].
+    // Its velocities, pressure grid and pointer impulses survive the switch.
+    const [page] = buffer(15 * count);
+    const modes = [page + 3 * count * Float32Array.BYTES_PER_ELEMENT, 12 * count] as const;
     const rgb = buffer(3 * count, 1);
     const pos = buffer(3 * count);
     const light = buffer(2 * count, 1);
@@ -82,19 +89,22 @@ export function bloodSand(module: WebAssembly.Module): SandFactory {
     const frame = new Float32Array(memory, ...inputs);
     const arrivals = new Float32Array(memory, ...pulses);
     const args = [
-      ...modes, ...pos, ...light, ...state, ...awake, ...density, ...slopeX, ...slopeY, ...reflection,
+      ...pos, ...light, ...state, ...awake, ...density, ...slopeX, ...slopeY, ...reflection,
       ...inputs, ...pulses, cols, cell, width, height,
     ];
     let sounding = false;
 
     return {
       // Three.js and Canvas 2D both read directly from Wasm memory.
+      modes: Array.from({ length: 4 }, (_, i) =>
+        new Float32Array(memory, modes[0] + i * count * 3 * Float32Array.BYTES_PER_ELEMENT, 3 * count)),
+      page: new Float32Array(memory, page, 3 * count),
       positions: new Float32Array(memory, ...pos),
       colors: new Uint8Array(memory, ...rgb),
       lighting: new Uint8Array(memory, ...light),
       reset: () => motion.fill(0),
       sleep: () => disturbed.fill(0),
-      step({ blend, seconds, travel, spread, gutter, replayMs, dt, stroke, moving }) {
+      step({ usePage, blend, seconds, travel, spread, gutter, replayMs, dt, stroke, moving }) {
         frame.set(blend);
         frame[4] = seconds;
         frame[5] = travel;
@@ -117,7 +127,7 @@ export function bloodSand(module: WebAssembly.Module): SandFactory {
           arrivals.fill(0);
           sounding = false;
         }
-        return api.sand_step(...args);
+        return api.sand_step(usePage ? page : modes[0], modes[1], ...args);
       },
     };
   };

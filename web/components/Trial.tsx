@@ -1,21 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { record } from "@/lib/record";
 import { openSpeech, prepareSpeech, type LocalSpeech } from "@/lib/speech";
 import { Dictation, Meter, ScrollDot, empty, preview } from "./Dictation";
 import { SAID, UPDATES } from "./example";
-import { LEAD_IN } from "./voice";
 
 type Phase = "ready" | "permission" | "loading" | "listening" | "finishing" | "result" | "replay";
 const messages = {
-  ready: "Try saying",
+  ready: "Voice typing",
   permission: "Allow microphone access to begin",
   loading: "Preparing WebGPU…",
   listening: "Listening",
   finishing: "Finishing…",
   result: "Svara typed",
-  replay: "Recorded on Svara for Linux",
+  replay: "Example correction",
 };
 
 function Microphone() {
@@ -27,12 +26,12 @@ function Microphone() {
   );
 }
 
-export function Trial() {
+export function Trial({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">
-        <Microphone /> Try in browser
+        {children ?? <><Microphone /> Try in browser</>}
       </button>
       {open && <Session dismiss={() => setOpen(false)} />}
     </>
@@ -125,7 +124,7 @@ function Session({ dismiss }: { dismiss: () => void }) {
       const timers = UPDATES.map(([at, stable, pending], index) => window.setTimeout(() => {
         setValue({ text: stable + pending, settled: stable.length });
         if (index === UPDATES.length - 1) setPhase("result");
-      }, at - LEAD_IN));
+      }, at));
       return () => timers.forEach(clearTimeout);
     }
   }, [phase]);
@@ -219,7 +218,7 @@ function Session({ dismiss }: { dismiss: () => void }) {
           <span role="status">{exampleShown ? messages.replay
             : phase === "loading" ? progress || messages.loading : messages[phase]}</span>
         </div>
-        {phase === "ready" ? <p className="trial-text">“{SAID}”</p>
+        {phase === "ready" ? <p className="trial-text">Speak naturally. Change your mind mid-sentence.</p>
           : phase === "result" ? <div className="trial-field">
             <textarea ref={editor} className="trial-text" aria-label="Svara typed"
               value={text} rows={3} spellCheck={false} autoComplete="off" autoCorrect="off"
