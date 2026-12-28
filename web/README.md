@@ -10,6 +10,8 @@ Choose **Try in browser** on a secure origin with a WebGPU adapter. The first ti
 
 The installed app uses Parakeet Unified English with desktop cleanup. The site runs NVIDIA Parakeet TDT 0.6B v2 with [parakeet.wgsl](https://github.com/narcotic-sh/parakeet.wgsl) and local spelling and restart rules. Results can differ. The site has no speech endpoint, remote fallback or browser speech service. **See example** replays text from the desktop app even without WebGPU.
 
+A spoken restart can replace a recipient while you’re talking. For example, “Can I write this message to Maya? Um, no, let’s write it to Sam” becomes “Can I write this message to Sam?” Svara waits for the new name and checks that you repeated the action and referred to the same message. “No problem” leaves the first sentence alone. The rule runs in the tab on each prediction and on Stop, including across pauses.
+
 ### Data flow
 
 - `scripts/speech-assets.mjs` stages the pinned worker, Wasm and notices under `public/parakeet/` on development and production builds. Weights come from `parakeet-wgsl-models.narcotic.sh` only when requested. No model weights are bundled in the site. During setup, the local worker uses Web Crypto SHA-256 for bounded model shards. It retains each length and digest check at the cache, download and GPU upload boundaries. The build checks the pinned upstream worker before applying the adapter. Review that integration when updating the runtime. Run `node scripts/model-integrity.test.mjs` to check chunking, changed data and length errors.
@@ -33,6 +35,8 @@ The site uses Next.js 16, React 19 and Node.js 20.9 or later. The visits API is 
 
 ## Check before publishing
 
+Run `node --experimental-strip-types scripts/speech.test.mjs` with Node 22.6+ for the local cleanup and streaming tests.
+
 From `web/`, use Playwright for Python with real WebGPU hardware. The test creates a fresh browser context, so allow for the model download. Use `--chromium` to select a compatible executable. You can pass browser-specific test flags with repeated `--browser-arg=...` arguments.
 
 ```bash
@@ -41,7 +45,9 @@ python3 trial/check_site.py --static out --sustained
 python3 trial/check_site.py --site https://svara.siddhvasudev.com/
 ```
 
-The check uses public benchmark audio as a simulated microphone. It loads the model, takes the browser offline before microphone access and fails on network attempts or WebSockets. It forces two slow frames before microphone access and checks for actual Blood-driven sand paints while speaking. It also checks live and final text, editing, scrolling, copying and microphone release. The sustained variant uses about 24 seconds of speech and checks that at least 80% of the words appear before Stop.
+To test a spoken correction, use a non-private test recording of the example above with a second of silence at the end. Save the exact expected question in `restart.txt` beside `restart.wav`. Run `python3 trial/check_site.py --static out --correction /path/to/restart.wav`. This checks the live text before Stop, the editor and the clipboard. Keep both files outside the public site.
+
+By default the check uses public benchmark audio as a simulated microphone. It loads the model, takes the browser offline before microphone access and fails on network attempts or WebSockets. It forces two slow frames before microphone access and checks for actual Blood-driven sand paints while speaking. It also checks live and final text, editing, scrolling, copying and microphone release. The sustained variant uses about 24 seconds of speech and checks that at least 80% of the words appear before Stop.
 
 - Test with and without WebGPU, on a fresh visit and with a warm cache. Verify permission denial, delayed permission, cancel, silence, leaving the tab and speech past one minute.
 - Check the homepage and `/sand` at desktop and phone widths, with reduced motion and both themes. Check drag, pattern change, replay, downloads, footer links, privacy and WebGL loss.

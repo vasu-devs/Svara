@@ -55,10 +55,56 @@ export async function prepareSpeech(model: ParakeetTranscriber, signal: AbortSig
   await model.transcribe(wav(new Int16Array(rate / 2)), { signal });
 }
 
+// A speaker can finish a question, then restart with a different recipient.
+// Keep the cue in the split so an uncertain match is reproduced verbatim.
+const restart = /(\s+(?:(?:um+|uh+)[,.]?\s+)?(?:no|sorry|i mean|actually)[,.]?\s+(?:(?:let['’]?s|let us)\s+)?)/gi;
+const messageTo = /\b(write|send|forward|email|mail|text|deliver|address) ((?:[\p{L}\p{N}’'-]+ ){0,5})to /iu;
+const recipient = /^\p{L}[\p{L}\p{M}]*(?:['’-][\p{L}\p{M}]+)*(?: \p{Lu}[\p{L}\p{M}'’-]+){0,2}(?=[ ,.!?;:]|$)/u;
+
+function reviseRecipient(before: string, after: string) {
+  const retry = messageTo.exec(after.slice(0, 160));
+  if (!retry || retry.index !== 0) return;
+
+  // Don't reach through another sentence, a refusal or a quoted example.
+  const left = before.replace(/[,.?!;:—–]$/, "");
+  const clause = left.slice(-160).split(/[.!?;\n]/).at(-1)!;
+  if (/\b(?:no|not|never|and|or)\b|n['’]t\b|["“”`]|(?:^|\s)['‘]/i.test(clause)) return;
+  const first = messageTo.exec(clause);
+  if (!first || first[1].toLowerCase() !== retry[1].toLowerCase()) return;
+
+  // "Send it" can refer to "send the report". "Send the invitation" can't.
+  const object = retry[2].trim().toLowerCase();
+  if (object !== first[2].trim().toLowerCase() &&
+      !(first[2] && /^(?:it|this|that|them)$/.test(object))) return;
+
+  const old = clause.slice(first.index + first[0].length);
+  const replacement = after.slice(retry[0].length);
+  const next = recipient.exec(replacement)?.[0];
+  if (!old || recipient.exec(old)?.[0] !== old || !next || next.length < 2) return;
+  if (/^(?:a|an|the|no|not|and|or|uh|um|do|be|send|write|make)$/i.test(next)) return;
+  const tail = replacement.slice(next.length);
+  if (/^,? (?:too|as well|also|in addition)\b/i.test(tail)) return;
+
+  // Keep details like "before lunch" and any sentences that follow.
+  const revised = next + tail.replace(/^,? instead(?=[,.!?]|$)/i, "");
+  return left.slice(0, -old.length) +
+    (before.endsWith("?") ? revised.replace(/^([^.!?\n]*?)(?:[.!?]|[,;:]?$)/, "$1?") : revised);
+}
+
+function repairRecipients(text: string) {
+  const parts = text.split(restart);
+  let result = parts[0];
+  for (let i = 1; i < parts.length; i += 2) {
+    result = reviseRecipient(result, parts[i + 1]) ?? result + parts[i] + parts[i + 1];
+  }
+  if (result === text) return text;
+  return result.replace(/^(?:um+|uh+),?\s+(\p{L})/iu, (_, initial: string) => initial.toUpperCase());
+}
+
 // Keep explicit restarts ("for Monday, sorry, for Tuesday") separate
 // from ordinary apologies. Use the desktop English dictionary spellings.
 export function cleanSpeech(text: string) {
-  return text
+  return repairRecipients(text)
     .replace(/\b(to|for|at|on|in|from|with)\s+[\p{L}’'-]+[, ]+(?:sorry|i mean|make that)[, ]+(?:(?:uh|um|or)[, ]+)?\1\s+(?=[\p{L}\d])/giu, "$1 ")
     .replace(/\bC[ -]?Translate(?: ?2| two| to(?= and))\b/gi, "CTranslate2")
     .replace(/\b(?:cubernets|kuber nets)\b(?= cluster\b)/gi, "Kubernetes")

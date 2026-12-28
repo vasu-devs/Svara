@@ -80,7 +80,7 @@ def delay_frames(page):
     }""")
 
 
-def check(context, site, clip, expected, static):
+def check(context, site, clip, expected, static, correction=False):
     if static:
         context.route("https://svara.test/**", lambda route: static_site(route, static.resolve()))
     requests, sockets, errors, downloads = [], [], [], []
@@ -147,11 +147,15 @@ def check(context, site, clip, expected, static):
     result = page.locator("textarea").input_value()
     assert page.evaluate("tracks.length === 1 && tracks[0].readyState === 'ended'")
     assert re.sub(r"[^a-z0-9]", "", result.lower()) == re.sub(r"[^a-z0-9]", "", expected.lower()), result
+    if correction:
+        # A verbatim transcript may have more words than the expected edit.
+        # Require the correction before Stop as well as in the editor.
+        assert during.strip() == result.strip() == expected.strip(), (during, result, expected)
     assert len(during.split()) >= 0.8 * len(result.split()), "Recognition fell behind speech"
     assert elapsed < 4, f"Stop took {elapsed:.2f}s"
-    check_scroll(page, result)
     button("Copy text").click()
     assert page.evaluate("navigator.clipboard.readText()") == result
+    check_scroll(page, result)
     button("Start over").click()
     button("Start dictating").click()
     button("Stop").wait_for()
@@ -170,11 +174,17 @@ if __name__ == "__main__":
     target.add_argument("--static", type=Path, help="Directory containing the GitHub Pages export")
     parser.add_argument("--chromium", help="Optional path to a local Chromium executable")
     parser.add_argument("--browser-arg", action="append", default=[], help="Extra browser flag, repeat as needed")
-    parser.add_argument("--sustained", action="store_true", help="Time a 24-second public benchmark")
+    sample = parser.add_mutually_exclusive_group()
+    sample.add_argument("--correction", type=Path, help="Local test WAV with expected corrected text in a sibling .txt")
+    sample.add_argument("--sustained", action="store_true", help="Time a 24-second public benchmark")
     args = parser.parse_args()
     with TemporaryDirectory() as folder, sync_playwright() as pw:
-        clip = Path(folder) / "sustained.wav" if args.sustained else CLIP
-        expected = sustained_clip(clip) if args.sustained else CLIP.with_suffix(".txt").read_text()
+        clip = args.correction.resolve() if args.correction else CLIP
+        if args.sustained:
+            clip = Path(folder) / "sustained.wav"
+            expected = sustained_clip(clip)
+        else:
+            expected = clip.with_suffix(".txt").read_text(encoding="utf-8")
         browser = pw.chromium.launch(headless=True, executable_path=args.chromium,
             ignore_default_args=["--enable-unsafe-swiftshader"], args=[
                 "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
@@ -182,6 +192,6 @@ if __name__ == "__main__":
             ])
         try:
             context = browser.new_context(permissions=["microphone", "clipboard-read", "clipboard-write"])
-            check(context, args.site or "https://svara.test/Svara/", clip, expected, args.static)
+            check(context, args.site or "https://svara.test/Svara/", clip, expected, args.static, correction=bool(args.correction))
         finally:
             browser.close()
